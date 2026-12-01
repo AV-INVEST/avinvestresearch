@@ -18,7 +18,6 @@ CREATE TABLE "LiveEvent" (
     "startsAt" TIMESTAMP(3) NOT NULL,
     "endsAt" TIMESTAMP(3),
     "meetUrl" TEXT,
-    "replayUrl" TEXT,
     "status" "LiveEventStatus" NOT NULL DEFAULT 'DRAFT',
     "publishedAt" TIMESTAMP(3),
     "priceAmount" INTEGER NOT NULL DEFAULT 990,

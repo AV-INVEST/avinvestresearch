@@ -60,7 +60,6 @@ interface EventFieldsDefaults {
   startsAtLocalInput?: string;
   durationMin?: number;
   meetUrl?: string;
-  replayUrl?: string;
 }
 
 /** Campi evento condivisi tra il form di creazione e il form di modifica. */
@@ -112,17 +111,6 @@ function EventFields({ defaults }: { defaults?: EventFieldsDefaults }) {
           type="url"
           defaultValue={defaults?.meetUrl ?? ''}
           placeholder="https://meet.google.com/..."
-          className={FIELD_CLASS}
-        />
-      </label>
-
-      <label className="block">
-        <span className={LABEL_CLASS}>Link replay (opzionale)</span>
-        <input
-          name="replayUrl"
-          type="url"
-          defaultValue={defaults?.replayUrl ?? ''}
-          placeholder="https://..."
           className={FIELD_CLASS}
         />
       </label>
@@ -407,7 +395,6 @@ export default function EventiManager({ initial }: Props) {
                           startsAtLocalInput: event.startsAtLocalInput,
                           durationMin: event.durationMin,
                           meetUrl: event.meetUrl ?? '',
-                          replayUrl: event.replayUrl ?? '',
                         }}
                       />
                       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
@@ -435,8 +422,8 @@ export default function EventiManager({ initial }: Props) {
       <div className="flex items-start gap-2.5 rounded-xl border border-av-line bg-av-bg-2/40 px-4 py-3 text-xs leading-relaxed text-av-muted">
         <AlertCircle className="mt-0.5 h-4 w-4 flex-none text-av-green" aria-hidden="true" />
         <p>
-          Link Meet e replay sono dati privati: restano visibili solo qui e non vengono mai
-          esposti nelle pagine pubbliche. Gli eventi non si eliminano fisicamente: usa
+          Il link Meet è un dato privato: resta visibile solo qui e non viene mai esposto
+          nelle pagine pubbliche. Gli eventi non si eliminano fisicamente: usa
           <span className="text-white"> Archivia</span>. La gestione degli annullamenti con
           biglietti già venduti sarà introdotta nella fase pagamenti/rimborsi.
         </p>

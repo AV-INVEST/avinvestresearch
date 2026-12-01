@@ -10,8 +10,6 @@ import {
  * Biglietti dell'utente per l'area membri, con gating lato server:
  * - Il link Google Meet è valorizzato solo se il biglietto è valido e ci si
  *   trova nella finestra di accesso (da 60 minuti prima fino a fine evento).
- * - Il link replay è valorizzato solo dopo lo svolgimento dell'evento e per
- *   biglietti validi.
  * Gli URL non disponibili restano `null`: non vengono mai serializzati al client.
  */
 
@@ -31,8 +29,6 @@ export interface MemberLiveEventTicket {
   meetAvailableFromIso: string | null;
   /** Presente solo quando l'accesso Meet è consentito adesso. */
   meetUrl: string | null;
-  /** Presente solo quando il replay è disponibile. */
-  replayUrl: string | null;
 }
 
 export interface MemberLiveEventsSummary {
@@ -70,7 +66,6 @@ export async function listMemberLiveEventTickets(
             endsAt: true,
             status: true,
             meetUrl: true,
-            replayUrl: true,
           },
         },
       },
@@ -87,7 +82,6 @@ export async function listMemberLiveEventTickets(
 
       const meetWindowStartMs = startMs - LIVE_EVENT_MEET_ACCESS_LEAD_MINUTES * 60_000;
       const meetAvailable = valid && nowMs >= meetWindowStartMs && nowMs <= endMs;
-      const replayAvailable = valid && nowMs > endMs;
 
       return {
         id: row.id,
@@ -103,7 +97,6 @@ export async function listMemberLiveEventTickets(
         currency: row.currency,
         meetAvailableFromIso: valid ? new Date(meetWindowStartMs).toISOString() : null,
         meetUrl: meetAvailable ? ev.meetUrl ?? null : null,
-        replayUrl: replayAvailable ? ev.replayUrl ?? null : null,
       };
     });
 

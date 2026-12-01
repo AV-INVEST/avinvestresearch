@@ -203,12 +203,17 @@ export async function POST(req: Request): Promise<Response> {
     );
   }
 
-  const idempotency = await markEventProcessed(event.id, event.type).catch((err) => {
-    const code = typeof err === 'object' && err !== null && 'code' in err ? (err as { code?: string }).code : null;
-    if (code === 'P2002') return { duplicate: true };
-    throw err;
-  });
-  if (idempotency.duplicate) {
+  // Idempotenza: se l'evento risulta già elaborato con successo, non ripetere.
+  // Il record viene scritto SOLO dopo il successo dell'elaborazione, così un
+  // errore non lascia l'evento marcato come "processato": Stripe può ritentare
+  // la consegna e la conferma non va persa.
+  const alreadyProcessed = await prisma.stripeEvent
+    .findUnique({ where: { eventId: event.id }, select: { id: true } })
+    .catch((err) => {
+      console.warn('[stripe:webhook] verifica idempotenza non riuscita', event.id, err);
+      return null;
+    });
+  if (alreadyProcessed) {
     return NextResponse.json({ received: true, duplicate: true });
   }
 
@@ -273,6 +278,12 @@ export async function POST(req: Request): Promise<Response> {
       { status: 500 },
     );
   }
+
+  // Elaborazione riuscita: registra l'evento per l'idempotenza delle consegne
+  // successive. Un errore qui non deve far fallire la risposta.
+  await markEventProcessed(event.id, event.type).catch((err) => {
+    console.warn('[stripe:webhook] registrazione idempotenza non riuscita', event.id, err);
+  });
 
   return NextResponse.json({ received: true, eventId: event.id });
 }

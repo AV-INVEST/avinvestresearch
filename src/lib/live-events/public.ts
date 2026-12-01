@@ -3,8 +3,8 @@ import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 /**
  * Query pubblica degli Eventi Live Premium.
  *
- * Seleziona deliberatamente solo i campi pubblici: i link privati
- * (`meetUrl`, `replayUrl`) NON vengono mai letti qui, così non possono
+ * Seleziona deliberatamente solo i campi pubblici: il link privato
+ * (`meetUrl`) NON viene mai letto qui, così non può
  * finire nell'HTML pubblico, in API non autorizzate o nei metadata.
  */
 

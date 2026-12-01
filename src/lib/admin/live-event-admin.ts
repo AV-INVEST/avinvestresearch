@@ -72,7 +72,6 @@ type LiveEventWithCount = {
   startsAt: Date;
   endsAt: Date | null;
   meetUrl: string | null;
-  replayUrl: string | null;
   publishedAt: Date | null;
   _count: { tickets: number };
 };
@@ -88,7 +87,6 @@ function toRow(event: LiveEventWithCount): LiveEventAdminRow {
     startsAtLocalInput: utcToRomeLocalInput(event.startsAt),
     durationMin: durationFromDates(event.startsAt, event.endsAt),
     meetUrl: event.meetUrl,
-    replayUrl: event.replayUrl,
     ticketsSold: event._count.tickets,
     publishedAtIso: event.publishedAt ? event.publishedAt.toISOString() : null,
   };
@@ -127,7 +125,6 @@ interface ParsedLiveEventFields {
   startsAt: Date;
   endsAt: Date;
   meetUrl: string | null;
-  replayUrl: string | null;
 }
 
 function parseLiveEventFields(
@@ -152,9 +149,6 @@ function parseLiveEventFields(
   const meet = parseOptionalUrl(String(formData.get('meetUrl') ?? ''));
   if (!meet.ok) return { ok: false, error: 'Link Google Meet non valido (usa un URL http/https).' };
 
-  const replay = parseOptionalUrl(String(formData.get('replayUrl') ?? ''));
-  if (!replay.ok) return { ok: false, error: 'Link replay non valido (usa un URL http/https).' };
-
   return {
     ok: true,
     fields: {
@@ -163,7 +157,6 @@ function parseLiveEventFields(
       startsAt,
       endsAt: new Date(startsAt.getTime() + durationMin * 60000),
       meetUrl: meet.value,
-      replayUrl: replay.value,
     },
   };
 }
@@ -186,7 +179,6 @@ export async function createLiveEventAdmin(formData: FormData): Promise<LiveEven
         startsAt: parsed.fields.startsAt,
         endsAt: parsed.fields.endsAt,
         meetUrl: parsed.fields.meetUrl,
-        replayUrl: parsed.fields.replayUrl,
         status: 'DRAFT',
       },
       select: { id: true },
@@ -225,7 +217,6 @@ export async function saveLiveEventAdmin(
         startsAt: parsed.fields.startsAt,
         endsAt: parsed.fields.endsAt,
         meetUrl: parsed.fields.meetUrl,
-        replayUrl: parsed.fields.replayUrl,
       },
       select: { id: true },
     });

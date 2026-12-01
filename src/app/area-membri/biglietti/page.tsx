@@ -9,7 +9,6 @@ import {
   ArrowRight,
   CalendarClock,
   Clock,
-  History,
   Info,
   LifeBuoy,
   RotateCcw,
@@ -76,17 +75,6 @@ function TicketActions({ ticket }: { ticket: MemberLiveEventTicket }) {
           <Video className="h-4 w-4" aria-hidden="true" />
           Entra su Google Meet
         </a>
-        {ticket.replayUrl ? (
-          <a
-            href={ticket.replayUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="btn-ghost w-full items-center justify-center gap-2 sm:w-auto"
-          >
-            <History className="h-4 w-4 text-av-green" aria-hidden="true" />
-            Guarda il replay
-          </a>
-        ) : null}
       </div>
     );
   }

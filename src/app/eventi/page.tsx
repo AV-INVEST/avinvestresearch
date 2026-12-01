@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, CalendarClock, Info, Ticket, Video, History, Sparkles } from 'lucide-react';
+import { ArrowRight, CalendarClock, History, Info, LineChart, MessageCircle, Sparkles } from 'lucide-react';
 import { listPublicLiveEvents } from '@/lib/live-events/public';
 import {
   LIVE_EVENT_PRICE_LABEL,
@@ -14,9 +14,9 @@ import LiveEventCheckoutButton from '@/components/events/LiveEventCheckoutButton
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Eventi Live Premium',
+  title: 'AV INVEST RESEARCH LIVE',
   description:
-    'Eventi formativi online in diretta su Google Meet: un biglietto personale a 9,90 € per ogni incontro. Accesso dalla tua area membri da 60 minuti prima dell’inizio.',
+    'AV INVEST RESEARCH LIVE: incontri formativi online in diretta su Google Meet, un biglietto personale a 9,90 € per singolo evento. Accesso dalla tua area membri da 60 minuti prima dell’inizio.',
   alternates: { canonical: 'https://avinvestresearch.com/eventi' },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
 };
@@ -84,11 +84,19 @@ export default async function EventiPage({
             Eventi Live Premium
           </span>
           <h1 className="mt-5 font-display text-3xl font-semibold leading-tight tracking-tight text-white sm:text-4xl">
-            Format online in diretta, <span className="text-[#E4CE96]">in piccolo gruppo</span>.
+            AV INVEST RESEARCH <span className="text-[#E4CE96]">LIVE</span>
           </h1>
+          <p className="mt-3 font-display text-xl font-semibold tracking-tight text-[#E4CE96] sm:text-2xl">
+            Vivi i mercati da una prospettiva diversa.
+          </p>
           <p className="mt-5 text-base leading-relaxed text-av-muted sm:text-lg">
-            Un biglietto personale a {LIVE_EVENT_PRICE_LABEL} per ogni incontro, su Google Meet.
-            Accesso e replay disponibili nella tua area membri.
+            Un’esperienza formativa esclusiva firmata AV Invest Research. Analisi di mercato in
+            diretta, spiegazioni chiare e una sessione dedicata alle domande, per approfondire
+            insieme ciò che conta davvero.
+          </p>
+          <p className="mt-4 text-sm leading-relaxed text-av-muted">
+            Un biglietto personale a {LIVE_EVENT_PRICE_LABEL} per singolo evento, in diretta su
+            Google Meet.
           </p>
         </header>
 
@@ -98,34 +106,34 @@ export default async function EventiPage({
           <ul className="space-y-4">
             <li className="flex items-start gap-3">
               <span className="grid h-9 w-9 flex-none place-items-center rounded-xl border border-[#C9A961]/50 bg-[#C9A961]/10 text-[#E4CE96]">
-                <Ticket className="h-4 w-4" aria-hidden="true" />
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">Biglietto personale</p>
+                <p className="text-sm font-semibold text-white">Esperienza esclusiva</p>
                 <p className="mt-1 text-sm leading-relaxed text-av-muted">
-                  Un solo biglietto per account ed evento, non trasferibile. Eventi diversi si acquistano separatamente.
+                  Incontri formativi in diretta firmati AV Invest Research.
                 </p>
               </div>
             </li>
             <li className="flex items-start gap-3">
               <span className="grid h-9 w-9 flex-none place-items-center rounded-xl border border-[#C9A961]/50 bg-[#C9A961]/10 text-[#E4CE96]">
-                <Video className="h-4 w-4" aria-hidden="true" />
+                <LineChart className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">Accesso Google Meet</p>
+                <p className="text-sm font-semibold text-white">Analisi spiegate con chiarezza</p>
                 <p className="mt-1 text-sm leading-relaxed text-av-muted">
-                  Il pulsante per entrare compare nella tua area membri da 60 minuti prima dell’inizio e resta valido per biglietti confermati.
+                  Approfondimenti sui mercati comprensibili e concreti, senza promesse di rendimento.
                 </p>
               </div>
             </li>
             <li className="flex items-start gap-3">
               <span className="grid h-9 w-9 flex-none place-items-center rounded-xl border border-[#C9A961]/50 bg-[#C9A961]/10 text-[#E4CE96]">
-                <History className="h-4 w-4" aria-hidden="true" />
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">Replay dopo l’evento</p>
+                <p className="text-sm font-semibold text-white">Confronto diretto</p>
                 <p className="mt-1 text-sm leading-relaxed text-av-muted">
-                  Quando previsto, dopo lo svolgimento il replay è disponibile agli aventi diritto nell’area membri.
+                  Spazio alle domande durante la sessione live.
                 </p>
               </div>
             </li>
@@ -202,7 +210,7 @@ export default async function EventiPage({
               ))}
             </ul>
             <p className="mt-3 text-xs text-av-muted">
-              Hai partecipato? Gli eventuali replay disponibili sono nella tua{' '}
+              Lo storico dei tuoi biglietti resta nella tua{' '}
               <Link href="/area-membri/biglietti" className="link-underline text-av-green">
                 area membri
               </Link>

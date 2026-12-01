@@ -1,5 +1,5 @@
 import type Stripe from 'stripe';
-import type { LiveEventTicketStatus } from '@prisma/client';
+import type { LiveEventTicketStatus, Prisma } from '@prisma/client';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 import { normalizeEmail } from '@/lib/stripe/normalize';
 import { ensureUser } from '@/lib/stripe/purchase-sync';
@@ -72,8 +72,9 @@ export async function syncLiveEventTicket(input: SyncLiveEventTicketInput): Prom
     where: { userEmail_eventId: { userEmail: email, eventId: input.eventId } },
     select: { status: true },
   });
-  if (existing?.status === 'succeeded' && input.status !== 'succeeded') {
-    // Non declassare un biglietto già valido (es. eventi Stripe fuori ordine).
+  if (existing?.status === 'succeeded' || existing?.status === 'refunded') {
+    // Stato consolidato: non declassare un biglietto valido né riattivare un
+    // biglietto rimborsato a causa di eventi Stripe duplicati o fuori ordine.
     return;
   }
 
@@ -116,20 +117,23 @@ export async function syncLiveEventTicket(input: SyncLiveEventTicketInput): Prom
  * checkout. Riusa la riga esistente per la coppia `userEmail + eventId`
  * (nuovo tentativo dopo un checkout abbandonato), sostituendo la sessione.
  */
-export async function upsertPendingLiveEventTicket(input: {
-  eventId: string;
-  userEmail: string;
-  checkoutSessionId: string;
-  amountTotal: number;
-  currency: string;
-  consentTermsVersion?: string | null;
-  consentAcceptedAt?: Date | null;
-}): Promise<void> {
+export async function upsertPendingLiveEventTicket(
+  input: {
+    eventId: string;
+    userEmail: string;
+    checkoutSessionId: string;
+    amountTotal: number;
+    currency: string;
+    consentTermsVersion?: string | null;
+    consentAcceptedAt?: Date | null;
+  },
+  db: Prisma.TransactionClient = prisma,
+): Promise<void> {
   if (!isDatabaseConfigured()) return;
   const email = normalizeEmail(input.userEmail);
   if (!email) return;
 
-  const existing = await prisma.liveEventTicket.findUnique({
+  const existing = await db.liveEventTicket.findUnique({
     where: { userEmail_eventId: { userEmail: email, eventId: input.eventId } },
     select: { status: true },
   });
@@ -148,7 +152,7 @@ export async function upsertPendingLiveEventTicket(input: {
   };
 
   try {
-    await prisma.liveEventTicket.upsert({
+    await db.liveEventTicket.upsert({
       where: { userEmail_eventId: { userEmail: email, eventId: input.eventId } },
       create: { eventId: input.eventId, userEmail: email, ...data },
       update: data,

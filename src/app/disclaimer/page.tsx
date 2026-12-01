@@ -102,10 +102,11 @@ export default function DisclaimerPage() {
           esclusivamente educativa e informativa: non costituiscono consulenza
           finanziaria personalizzata, non forniscono segnali operativi,
           raccomandazioni d&apos;investimento o promesse di risultati e non
-          sostituiscono la valutazione autonoma dell&apos;utente. I contenuti e
-          le eventuali registrazioni messi a disposizione dopo l&apos;evento,
-          ove previsti, sono forniti per uso personale e non trasferibile e non
-          possono essere copiati, distribuiti o pubblicati.
+          sostituiscono la valutazione autonoma dell&apos;utente. Gli incontri
+          si svolgono esclusivamente in diretta e non &egrave; prevista alcuna
+          registrazione n&eacute; replay; i materiali condivisi durante la
+          sessione, ove presenti, sono forniti per uso personale e non
+          trasferibile e non possono essere copiati, distribuiti o pubblicati.
         </p>
       </section>
 

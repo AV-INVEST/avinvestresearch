@@ -352,8 +352,6 @@ model LiveEvent {
   endsAt      DateTime?
   /// Link privato Google Meet, esposto solo ai possessori di un biglietto valido.
   meetUrl     String?         @db.Text
-  /// Link replay privato, disponibile dopo lo svolgimento dell'evento.
-  replayUrl   String?         @db.Text
   status      LiveEventStatus @default(DRAFT)
   publishedAt DateTime?
   priceAmount Int             @default(990)

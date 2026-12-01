@@ -199,8 +199,8 @@ export default function TerminiPage() {
             <strong className="text-white">Eventi Live Premium</strong>
             : eventi formativi online in diretta su Google Meet, con acquisto di
             un biglietto digitale a tantum per singolo evento. Il biglietto
-            &egrave; personale e consente l&apos;accesso alla diretta e, ove
-            previsto, alla registrazione dell&apos;evento dall&apos;area membri.
+            &egrave; personale e consente l&apos;accesso alla diretta
+            dall&apos;area membri.
           </li>
         </ul>
       </section>
@@ -994,18 +994,6 @@ export default function TerminiPage() {
           presta ogni ragionevole assistenza.
         </p>
         <p className="mt-2">
-          <strong className="text-white">Registrazioni e replay.</strong> Ove
-          l&apos;evento lo preveda, la registrazione dell&apos;incontro pu&ograve;
-          essere resa disponibile nell&apos;area membri dopo la conclusione
-          dell&apos;evento, per il solo account che ha acquistato il biglietto e
-          nei limiti di disponibilit&agrave; indicati nella pagina
-          dell&apos;evento. La registrazione &egrave; fornita per uso personale
-          e non pu&ograve; essere copiata, distribuita o pubblicata. La
-          disponibilit&agrave; e la qualit&agrave; della registrazione non sono
-          garantite in modo assoluto, fermo restando quanto previsto dalla legge
-          a tutela del consumatore.
-        </p>
-        <p className="mt-2">
           <strong className="text-white">Cancellazioni, rinvii e variazioni.</strong>{' '}
           Il Titolare pu&ograve; annullare o rinviare un evento per ragioni
           organizzative, tecniche o di forza maggiore. In caso di annullamento
@@ -1035,10 +1023,10 @@ export default function TerminiPage() {
         <p className="mt-2">
           <strong className="text-white">Trattamento dei dati durante gli eventi.</strong>{' '}
           La partecipazione tramite Google Meet comporta il trattamento dei dati
-          secondo le modalit&agrave; descritte nella Privacy Policy. Ove
-          l&apos;evento venga registrato, la registrazione pu&ograve; includere
-          le immagini, la voce o le domande dei partecipanti; l&apos;utente ne
-          &egrave; informato e partecipa su base volontaria, potendo gestire
+          secondo le modalit&agrave; descritte nella Privacy Policy. Durante
+          l&apos;evento possono essere trattati dati audio, video e di
+          partecipazione dei partecipanti, secondo le impostazioni di Google
+          Meet; l&apos;utente partecipa su base volontaria, potendo gestire
           l&apos;uso di videocamera e microfono tramite le impostazioni di Google
           Meet e limitandosi, ove preferisca, alla sola modalit&agrave; di
           ascolto.

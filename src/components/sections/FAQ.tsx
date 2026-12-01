@@ -167,7 +167,7 @@ const faqsByCategory: Record<CategoryKey, FAQItem[]> = {
     {
       question: 'Cosa succede se non posso partecipare o se l’evento viene rinviato?',
       answer:
-        "Il biglietto è personale e non trasferibile. Quando previsto, dopo lo svolgimento dell’evento il replay è disponibile agli aventi diritto nella tua area membri: potrai quindi recuperare la registrazione anche se non hai partecipato in diretta. In caso di cancellazione o rinvio dell’evento da parte nostra, ti informeremo e potrai scegliere tra la partecipazione alla nuova data, un altro evento disponibile o il rimborso del biglietto. Per rimborsi, recesso e condizioni complete consulta i Termini e condizioni.",
+        "Il biglietto è personale e non trasferibile. Gli incontri si svolgono esclusivamente in diretta su Google Meet: non è prevista alcuna registrazione né un replay successivo. In caso di annullamento o rinvio dell’evento da parte nostra, ti informeremo tramite i recapiti associati al tuo account. In caso di annullamento di un evento non ancora erogato hai diritto al rimborso del prezzo del biglietto, salvo diverso accordo; in caso di rinvio puoi scegliere se partecipare alla nuova data oppure richiedere il rimborso se non puoi partecipare. Per rimborsi, recesso e condizioni complete consulta i Termini e condizioni.",
     },
   ],
   romanzo: [

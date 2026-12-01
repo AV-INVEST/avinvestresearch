@@ -53,7 +53,6 @@ export interface LiveEventAdminRow {
   startsAtLocalInput: string;
   durationMin: number;
   meetUrl: string | null;
-  replayUrl: string | null;
   /** Biglietti venduti (status succeeded). */
   ticketsSold: number;
   publishedAtIso: string | null;
