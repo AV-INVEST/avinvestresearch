@@ -1,6 +1,7 @@
 import { getStripeClient, isStripeConfigured } from '@/lib/stripe/client';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 import { normalizeEmail } from '@/lib/stripe/normalize';
+import { findAbandonedPendingTicketIds } from '@/lib/stripe/live-event-sync';
 import Stripe from 'stripe';
 
 export interface SubscriptionBillingRow {
@@ -215,6 +216,7 @@ export async function loadLiveEventTicketRows(
         amountTotal: true,
         currency: true,
         status: true,
+        checkoutSessionId: true,
         purchasedAt: true,
         refundedAt: true,
         refundedAmount: true,
@@ -223,18 +225,32 @@ export async function loadLiveEventTicketRows(
       },
     });
 
-    return rows.map((r): LiveEventTicketBillingRow => ({
-      kind: 'live-event-ticket',
-      id: `live-event-ticket:${r.id}`,
-      title: r.event.title,
-      eventId: r.eventId,
-      date: r.purchasedAt ?? r.createdAt,
-      amountTotal: r.amountTotal,
-      currency: (r.currency || 'EUR').toUpperCase(),
-      status: r.status,
-      refundedAt: r.refundedAt,
-      refundedAmount: r.refundedAmount,
-    }));
+    // I checkout aperti o abbandonati (e i tentativi falliti) non sono acquisti
+    // e non devono comparire nella cronologia. Un pagamento realmente in
+    // elaborazione (sessione Stripe `complete`) resta invece visibile.
+    const pendingRows = rows.filter((r) => r.status === 'pending');
+    const abandonedPendingIds = await findAbandonedPendingTicketIds(
+      pendingRows.map((r) => ({ id: r.id, checkoutSessionId: r.checkoutSessionId })),
+    );
+
+    return rows
+      .filter((r) => {
+        if (r.status === 'succeeded' || r.status === 'refunded') return true;
+        if (r.status === 'pending') return !abandonedPendingIds.has(r.id);
+        return false;
+      })
+      .map((r): LiveEventTicketBillingRow => ({
+        kind: 'live-event-ticket',
+        id: `live-event-ticket:${r.id}`,
+        title: r.event.title,
+        eventId: r.eventId,
+        date: r.purchasedAt ?? r.createdAt,
+        amountTotal: r.amountTotal,
+        currency: (r.currency || 'EUR').toUpperCase(),
+        status: r.status,
+        refundedAt: r.refundedAt,
+        refundedAmount: r.refundedAmount,
+      }));
   } catch (err) {
     console.warn('[stripe:billing] loadLiveEventTicketRows error', {
       userEmail,

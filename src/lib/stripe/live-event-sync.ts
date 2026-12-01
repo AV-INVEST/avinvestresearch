@@ -1,6 +1,7 @@
 import type Stripe from 'stripe';
 import type { LiveEventTicketStatus, Prisma } from '@prisma/client';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
+import { getStripeClient, isStripeConfigured } from '@/lib/stripe/client';
 import { normalizeEmail } from '@/lib/stripe/normalize';
 import { ensureUser } from '@/lib/stripe/purchase-sync';
 
@@ -29,6 +30,60 @@ function isUniqueViolation(err: unknown): boolean {
 export function sessionLiveEventId(session: Stripe.Checkout.Session): string | null {
   const raw = session.metadata?.[LIVE_EVENT_METADATA_KEY];
   return typeof raw === 'string' && raw.length > 0 ? raw : null;
+}
+
+/** Risorsa Stripe inesistente (es. chiave di modalità diversa o sessione rimossa). */
+function isStripeMissingResource(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const e = err as { code?: string; statusCode?: number };
+  return e.code === 'resource_missing' || e.statusCode === 404;
+}
+
+/**
+ * Individua i biglietti in stato `pending` la cui sessione Stripe di checkout
+ * NON risulta completata (`open` o `expired`): un checkout aperto o abbandonato
+ * non è un acquisto e non deve comparire in area membri né in cronologia. Una
+ * sessione `complete` con pagamento ancora in elaborazione (pagamento
+ * asincrono) resta invece legittimamente in attesa.
+ *
+ * La verifica su Stripe è limitata ai soli biglietti `pending` ricevuti, così da
+ * evitare richieste inutili. In caso di errore non definitivo (Stripe non
+ * raggiungibile) il biglietto viene conservato: nessuno stato viene dichiarato
+ * senza conferma.
+ */
+export async function findAbandonedPendingTicketIds(
+  pending: ReadonlyArray<{ id: string; checkoutSessionId: string }>,
+): Promise<Set<string>> {
+  const abandoned = new Set<string>();
+  if (pending.length === 0 || !isStripeConfigured()) return abandoned;
+
+  let stripe: Stripe;
+  try {
+    stripe = getStripeClient();
+  } catch {
+    return abandoned;
+  }
+
+  await Promise.all(
+    pending.map(async ({ id, checkoutSessionId }) => {
+      try {
+        const session = await stripe.checkout.sessions.retrieve(checkoutSessionId);
+        if (session.status !== 'complete') abandoned.add(id);
+      } catch (err) {
+        if (isStripeMissingResource(err)) {
+          // Nessuna sessione collegata per questa chiave: nessun pagamento.
+          abandoned.add(id);
+          return;
+        }
+        console.warn('[stripe:live-event] verifica sessione pending non riuscita', {
+          ticketId: id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }),
+  );
+
+  return abandoned;
 }
 
 function parseConsentDate(raw: string | undefined): Date | null {

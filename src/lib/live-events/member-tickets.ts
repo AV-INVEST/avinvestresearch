@@ -1,6 +1,7 @@
 import type { LiveEventTicketStatus } from '@prisma/client';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 import { normalizeEmail } from '@/lib/stripe/normalize';
+import { findAbandonedPendingTicketIds } from '@/lib/stripe/live-event-sync';
 import {
   LIVE_EVENT_DEFAULT_DURATION_MIN,
   LIVE_EVENT_MEET_ACCESS_LEAD_MINUTES,
@@ -54,6 +55,7 @@ export async function listMemberLiveEventTickets(
         id: true,
         eventId: true,
         status: true,
+        checkoutSessionId: true,
         purchasedAt: true,
         amountTotal: true,
         currency: true,
@@ -72,33 +74,49 @@ export async function listMemberLiveEventTickets(
     });
 
     const nowMs = now.getTime();
-    const tickets: MemberLiveEventTicket[] = rows.map((row) => {
-      const ev = row.event;
-      const startMs = ev.startsAt.getTime();
-      const endMs = ev.endsAt
-        ? ev.endsAt.getTime()
-        : startMs + LIVE_EVENT_DEFAULT_DURATION_MIN * 60_000;
-      const valid = row.status === 'succeeded' && ev.status !== 'CANCELLED';
 
-      const meetWindowStartMs = startMs - LIVE_EVENT_MEET_ACCESS_LEAD_MINUTES * 60_000;
-      const meetAvailable = valid && nowMs >= meetWindowStartMs && nowMs <= endMs;
+    // Un biglietto `pending` è un acquisto solo se la sessione Stripe di
+    // checkout risulta davvero completata (pagamento in elaborazione). I
+    // checkout meramente aperti/abbandonati e i tentativi falliti non sono
+    // biglietti e non vengono mostrati nell'area membri.
+    const pendingRows = rows.filter((row) => row.status === 'pending');
+    const abandonedPendingIds = await findAbandonedPendingTicketIds(
+      pendingRows.map((row) => ({ id: row.id, checkoutSessionId: row.checkoutSessionId })),
+    );
 
-      return {
-        id: row.id,
-        eventId: row.eventId,
-        eventTitle: ev.title,
-        eventDescription: ev.description,
-        eventSlug: ev.slug,
-        startsAtIso: ev.startsAt.toISOString(),
-        endsAtIso: ev.endsAt ? ev.endsAt.toISOString() : null,
-        status: row.status,
-        purchasedAtIso: row.purchasedAt ? row.purchasedAt.toISOString() : null,
-        amountTotal: row.amountTotal,
-        currency: row.currency,
-        meetAvailableFromIso: valid ? new Date(meetWindowStartMs).toISOString() : null,
-        meetUrl: meetAvailable ? ev.meetUrl ?? null : null,
-      };
-    });
+    const tickets: MemberLiveEventTicket[] = rows
+      .filter((row) => {
+        if (row.status === 'succeeded' || row.status === 'refunded') return true;
+        if (row.status === 'pending') return !abandonedPendingIds.has(row.id);
+        return false;
+      })
+      .map((row) => {
+        const ev = row.event;
+        const startMs = ev.startsAt.getTime();
+        const endMs = ev.endsAt
+          ? ev.endsAt.getTime()
+          : startMs + LIVE_EVENT_DEFAULT_DURATION_MIN * 60_000;
+        const valid = row.status === 'succeeded' && ev.status !== 'CANCELLED';
+
+        const meetWindowStartMs = startMs - LIVE_EVENT_MEET_ACCESS_LEAD_MINUTES * 60_000;
+        const meetAvailable = valid && nowMs >= meetWindowStartMs && nowMs <= endMs;
+
+        return {
+          id: row.id,
+          eventId: row.eventId,
+          eventTitle: ev.title,
+          eventDescription: ev.description,
+          eventSlug: ev.slug,
+          startsAtIso: ev.startsAt.toISOString(),
+          endsAtIso: ev.endsAt ? ev.endsAt.toISOString() : null,
+          status: row.status,
+          purchasedAtIso: row.purchasedAt ? row.purchasedAt.toISOString() : null,
+          amountTotal: row.amountTotal,
+          currency: row.currency,
+          meetAvailableFromIso: valid ? new Date(meetWindowStartMs).toISOString() : null,
+          meetUrl: meetAvailable ? ev.meetUrl ?? null : null,
+        };
+      });
 
     const upcoming: MemberLiveEventTicket[] = [];
     const past: MemberLiveEventTicket[] = [];

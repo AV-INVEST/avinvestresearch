@@ -4,7 +4,6 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { listMemberLiveEventTickets, type MemberLiveEventTicket } from '@/lib/live-events/member-tickets';
 import { LIVE_EVENT_PRICE_LABEL, formatRomeDateTime } from '@/lib/admin/live-event-shared';
-import RefreshPageButton from '@/components/payment/RefreshPageButton';
 import {
   ArrowRight,
   CalendarClock,
@@ -97,7 +96,6 @@ function TicketActions({ ticket }: { ticket: MemberLiveEventTicket }) {
         <p>
           Pagamento in fase di conferma. L’accesso viene abilitato solo dopo la verifica del pagamento.
         </p>
-        <RefreshPageButton label="AGGIORNA STATO" variant="yellow" compact />
       </div>
     );
   }
@@ -162,7 +160,7 @@ export default async function BigliettiPage({
           <div className="min-w-0">
             <p className="font-semibold text-av-green">Acquisto completato</p>
             <p className="mt-1 leading-relaxed text-av-muted/90">
-              Se il pagamento risulta ancora in elaborazione, usa «Aggiorna stato» o ricarica la pagina per verificare l’attivazione del biglietto.
+              Se il pagamento risulta ancora in elaborazione, ricarica la pagina per verificare l’attivazione del biglietto.
             </p>
           </div>
         </div>
