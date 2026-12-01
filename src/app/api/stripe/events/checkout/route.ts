@@ -291,7 +291,9 @@ async function handle(req: Request): Promise<Response> {
     // nuova sessione e persistenza del biglietto avvengono in modo serializzato.
     outcome = await prisma.$transaction(
       async (tx): Promise<CheckoutOutcome> => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userEmail}), hashtext(${event.id}))`;
+        // Il cast a testo evita che Prisma debba deserializzare il tipo `void`
+        // restituito da pg_advisory_xact_lock (che non è supportato).
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userEmail}), hashtext(${event.id}))::text AS lock_acquired`;
 
         const existing = await tx.liveEventTicket.findUnique({
           where: { userEmail_eventId: { userEmail, eventId: event.id } },

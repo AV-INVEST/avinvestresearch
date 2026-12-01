@@ -221,7 +221,9 @@ export async function POST(req: Request): Promise<Response> {
   try {
     const outcome = await prisma.$transaction(
       async (tx): Promise<'processed' | 'duplicate'> => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${WEBHOOK_LOCK_NAMESPACE}), hashtext(${event.id}))`;
+        // Il cast a testo evita che Prisma debba deserializzare il tipo `void`
+        // restituito da pg_advisory_xact_lock (che non è supportato).
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${WEBHOOK_LOCK_NAMESPACE}), hashtext(${event.id}))::text AS lock_acquired`;
 
         const alreadyProcessed = await tx.stripeEvent.findUnique({
           where: { eventId: event.id },

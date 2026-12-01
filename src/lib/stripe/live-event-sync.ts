@@ -168,6 +168,13 @@ export async function upsertPendingLiveEventTicket(
     amountTotal: input.amountTotal,
     currency: String(input.currency || 'EUR').toUpperCase(),
     status: 'pending' as LiveEventTicketStatus,
+    // Nuovo acquisto sulla stessa riga (es. riacquisto dopo un rimborso): azzera
+    // i riferimenti al pagamento precedente, così paymentIntentId, refundedAt e
+    // refundedAmount del vecchio acquisto non interferiscono con il nuovo.
+    // I biglietti già `succeeded` sono esclusi dal guard sopra e non vengono toccati.
+    paymentIntentId: null,
+    refundedAt: null,
+    refundedAmount: null,
     consentTermsVersion: input.consentTermsVersion ?? undefined,
     consentAcceptedAt: input.consentAcceptedAt ?? undefined,
   };
