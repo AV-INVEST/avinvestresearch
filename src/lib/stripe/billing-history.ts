@@ -41,7 +41,23 @@ export interface PurchaseBillingRow {
   refundedAmount: number | null;
 }
 
-export type BillingRow = SubscriptionBillingRow | PurchaseBillingRow;
+export interface LiveEventTicketBillingRow {
+  kind: 'live-event-ticket';
+  id: string;
+  title: string;
+  eventId: string;
+  date: Date;
+  amountTotal: number;
+  currency: string;
+  status: 'pending' | 'succeeded' | 'failed' | 'refunded';
+  refundedAt: Date | null;
+  refundedAmount: number | null;
+}
+
+export type BillingRow =
+  | SubscriptionBillingRow
+  | PurchaseBillingRow
+  | LiveEventTicketBillingRow;
 
 function mapInvoiceStatus(
   invStatus: Stripe.Invoice['status'],
@@ -167,8 +183,63 @@ export async function loadBillingHistory(
   userEmailRaw: string | null | undefined,
   purchaseRows: PurchaseBillingRow[],
 ): Promise<BillingRow[]> {
-  const subRows = await loadSubscriptionInvoiceRows(userEmailRaw);
-  const merged: BillingRow[] = [...purchaseRows, ...subRows];
+  const [subRows, ticketRows] = await Promise.all([
+    loadSubscriptionInvoiceRows(userEmailRaw),
+    loadLiveEventTicketRows(userEmailRaw),
+  ]);
+  const merged: BillingRow[] = [...purchaseRows, ...subRows, ...ticketRows];
   merged.sort((a, b) => b.date.getTime() - a.date.getTime());
   return merged;
+}
+
+/**
+ * Biglietti degli Eventi Live Premium dell'utente autenticato (tabella
+ * `LiveEventTicket`), da includere nella cronologia acquisti. Il nome
+ * dell'evento arriva dalla relazione Prisma esistente. Nessuna fattura viene
+ * inventata: i biglietti non hanno un documento fiscale dedicato.
+ */
+export async function loadLiveEventTicketRows(
+  userEmailRaw: string | null | undefined,
+): Promise<LiveEventTicketBillingRow[]> {
+  if (!isDatabaseConfigured()) return [];
+  const userEmail = normalizeEmail(userEmailRaw);
+  if (!userEmail) return [];
+
+  try {
+    const rows = await prisma.liveEventTicket.findMany({
+      where: { userEmail },
+      orderBy: [{ purchasedAt: 'desc' }, { createdAt: 'desc' }],
+      select: {
+        id: true,
+        eventId: true,
+        amountTotal: true,
+        currency: true,
+        status: true,
+        purchasedAt: true,
+        refundedAt: true,
+        refundedAmount: true,
+        createdAt: true,
+        event: { select: { title: true } },
+      },
+    });
+
+    return rows.map((r): LiveEventTicketBillingRow => ({
+      kind: 'live-event-ticket',
+      id: `live-event-ticket:${r.id}`,
+      title: r.event.title,
+      eventId: r.eventId,
+      date: r.purchasedAt ?? r.createdAt,
+      amountTotal: r.amountTotal,
+      currency: (r.currency || 'EUR').toUpperCase(),
+      status: r.status,
+      refundedAt: r.refundedAt,
+      refundedAmount: r.refundedAmount,
+    }));
+  } catch (err) {
+    console.warn('[stripe:billing] loadLiveEventTicketRows error', {
+      userEmail,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return [];
+  }
 }

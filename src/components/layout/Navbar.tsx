@@ -195,7 +195,10 @@ export default function Navbar() {
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={(e) => handleAnchorNavigation(e, item.href)}
+                onClick={(e) => {
+                  handleAnchorNavigation(e, item.href);
+                  setOpen(false);
+                }}
                 className="rounded-xl px-3 py-2.5 text-sm font-medium text-white/90 transition-colors hover:bg-av-surface hover:text-white"
               >
                 {item.label}

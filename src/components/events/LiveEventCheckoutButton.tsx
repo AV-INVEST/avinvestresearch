@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { AlertCircle, ArrowRight, CheckCircle2, CreditCard, Loader2, X } from 'lucide-react';
 import { LIVE_EVENT_PRICE_LABEL } from '@/lib/admin/live-event-shared';
@@ -11,6 +12,8 @@ interface Props {
   eventTitle: string;
   priceLabel?: string;
   className?: string;
+  /** L'utente autenticato possiede già un biglietto `succeeded` per questo evento. */
+  owned?: boolean;
 }
 
 type ButtonState = 'idle' | 'loading' | 'error';
@@ -28,6 +31,7 @@ export default function LiveEventCheckoutButton({
   eventTitle,
   priceLabel = LIVE_EVENT_PRICE_LABEL,
   className = '',
+  owned = false,
 }: Props) {
   const { data: session, status: sessionStatus } = useSession();
   const [state, setState] = useState<ButtonState>('idle');
@@ -114,6 +118,23 @@ export default function LiveEventCheckoutButton({
 
   const isLoading = state === 'loading';
   const hasError = state === 'error';
+
+  // Biglietto già acquistato (stato `succeeded`): nessun popup consensi e
+  // nessuna chiamata a Stripe, solo il collegamento all'area membri.
+  if (owned) {
+    return (
+      <div className={`space-y-3 ${className}`}>
+        <Link
+          href="/area-membri/biglietti"
+          className="btn-rc-primary shadow-glow-gold-sm w-full items-center justify-center gap-2"
+        >
+          <CheckCircle2 className="h-5 w-5" />
+          Biglietto acquistato · Vai ai miei biglietti
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className={`space-y-3 ${className}`}>

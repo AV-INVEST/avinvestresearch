@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, CalendarClock, History, Info, LineChart, MessageCircle, Sparkles } from 'lucide-react';
+import { auth } from '@/auth';
 import { listPublicLiveEvents } from '@/lib/live-events/public';
+import { listMemberLiveEventTickets } from '@/lib/live-events/member-tickets';
 import {
   LIVE_EVENT_PRICE_LABEL,
   LIVE_EVENT_TICKET_IMAGE_BACK,
@@ -42,6 +44,17 @@ export default async function EventiPage({
 
   const { upcoming, past } = await listPublicLiveEvents();
   const hasEvents = upcoming.length > 0 || past.length > 0;
+
+  // Biglietti dell'utente autenticato: una sola query per tutti gli eventi.
+  // L'esito `succeeded` è verificato lato server sull'email di sessione.
+  const ownedEventIds = new Set<string>();
+  const session = await auth().catch(() => null);
+  if (session?.user?.email) {
+    const tickets = await listMemberLiveEventTickets(session.user.email);
+    for (const t of [...tickets.upcoming, ...tickets.past]) {
+      if (t.status === 'succeeded') ownedEventIds.add(t.eventId);
+    }
+  }
 
   return (
     <div className="relative min-h-screen pt-24 sm:pt-28">
@@ -173,7 +186,12 @@ export default async function EventiPage({
                       <span className="font-display text-lg font-semibold text-white">{LIVE_EVENT_PRICE_LABEL}</span>
                       <span className="text-[11px] uppercase tracking-wider text-av-muted">IVA inclusa</span>
                     </div>
-                    <LiveEventCheckoutButton eventId={ev.id} eventTitle={ev.title} className="mt-4" />
+                    <LiveEventCheckoutButton
+                      eventId={ev.id}
+                      eventTitle={ev.title}
+                      owned={ownedEventIds.has(ev.id)}
+                      className="mt-4"
+                    />
                   </article>
                 );
               })}

@@ -31,6 +31,7 @@ import {
   CreditCard,
   XCircle,
   Package,
+  Ticket,
 } from 'lucide-react';
 
 export const metadata: Metadata = {
@@ -520,7 +521,7 @@ export default async function ProfiloPage() {
                     }).format(refunded / 100);
                     refundedAt = row.refundedAt;
                   }
-                } else {
+                } else if (row.kind === 'subscription') {
                   datePrefixLabel = 'Data pagamento';
                   if (row.status === 'paid') {
                     statusLabel = 'Completato';
@@ -544,9 +545,42 @@ export default async function ProfiloPage() {
                     statusClass =
                       'border-red-500/40 bg-red-500/10 text-red-300';
                   }
+                } else {
+                  datePrefixLabel = 'Data acquisto';
+                  if (row.status === 'succeeded') {
+                    statusLabel = 'Completato';
+                    statusClass =
+                      'border-av-green-deep/50 bg-av-green/10 text-av-green';
+                    statusIcon = <CheckCircle2 className="h-3.5 w-3.5" />;
+                  } else if (row.status === 'refunded') {
+                    statusLabel = 'Rimborsato';
+                    statusClass =
+                      'border-red-500/40 bg-red-500/10 text-red-300';
+                  } else if (row.status === 'failed') {
+                    statusLabel = 'Fallito';
+                    statusClass =
+                      'border-amber-500/40 bg-amber-500/10 text-amber-300';
+                  } else if (row.status === 'pending') {
+                    statusLabel = 'Pagamento non confermato';
+                    statusClass =
+                      'border-amber-500/40 bg-amber-500/10 text-amber-300';
+                  }
+                  const refunded =
+                    row.refundedAmount != null && row.refundedAmount > 0 ? row.refundedAmount : 0;
+                  if (refunded > 0) {
+                    refundAmountLabel = new Intl.NumberFormat('it-IT', {
+                      style: 'currency',
+                      currency: (row.currency || 'EUR').toUpperCase(),
+                      maximumFractionDigits: 2,
+                    }).format(refunded / 100);
+                    refundedAt = row.refundedAt;
+                  }
                 }
 
-                const receiptUrl = row.hostedInvoiceUrl || row.invoicePdfUrl || null;
+                const receiptUrl =
+                  row.kind === 'live-event-ticket'
+                    ? null
+                    : row.hostedInvoiceUrl || row.invoicePdfUrl || null;
                 // Solo per acquisti/fatture effettivamente completati mostriamo
                 // l'assenza del documento: per gli altri stati non promettiamo
                 // una ricevuta che non esiste.
@@ -601,6 +635,15 @@ export default async function ProfiloPage() {
                         ) : null}
                       </div>
                       <div className="flex flex-wrap gap-2 sm:flex-col sm:items-end">
+                        {row.kind === 'live-event-ticket' ? (
+                          <Link
+                            href="/area-membri/biglietti"
+                            className="btn-ghost !py-2 !px-3.5 text-xs sm:text-sm items-center justify-center gap-1.5 whitespace-nowrap border-av-green-deep/40 hover:border-av-green-deep/70"
+                          >
+                            <Ticket className="h-4 w-4 text-av-green" />
+                            Vai al biglietto
+                          </Link>
+                        ) : null}
                         {row.kind === 'purchase' &&
                         row.productSlug === 'market-lens' &&
                         row.status === 'succeeded' ? (
