@@ -62,6 +62,17 @@ function StatusBadge({ status }: { status: MemberLiveEventTicket['status'] }) {
 }
 
 function TicketActions({ ticket }: { ticket: MemberLiveEventTicket }) {
+  // Evento concluso: nessun pulsante Meet e nessuna indicazione di accesso
+  // futuro (il link non è più disponibile).
+  if (ticket.hasEnded) {
+    return (
+      <div className="mt-4 flex items-start gap-2 rounded-xl border border-av-line bg-av-bg-2/60 px-3 py-2.5 text-xs leading-relaxed text-av-muted">
+        <CalendarClock className="mt-0.5 h-4 w-4 flex-none text-av-muted" aria-hidden="true" />
+        <span>Evento concluso.</span>
+      </div>
+    );
+  }
+
   if (ticket.meetUrl) {
     return (
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">

@@ -579,7 +579,7 @@ export default async function ProfiloPage() {
 
                 const receiptUrl =
                   row.kind === 'live-event-ticket'
-                    ? null
+                    ? row.receiptUrl
                     : row.hostedInvoiceUrl || row.invoicePdfUrl || null;
                 // Solo per acquisti/fatture effettivamente completati mostriamo
                 // l'assenza del documento: per gli altri stati non promettiamo
@@ -634,8 +634,12 @@ export default async function ProfiloPage() {
                           </div>
                         ) : null}
                       </div>
-                      <div className="flex flex-wrap gap-2 sm:flex-col sm:items-end">
-                        {row.kind === 'live-event-ticket' ? (
+                      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+                        {/* Il link al biglietto è mostrato solo per un evento
+                            ancora accessibile: biglietto valido e non concluso. */}
+                        {row.kind === 'live-event-ticket' &&
+                        row.status === 'succeeded' &&
+                        !row.eventHasEnded ? (
                           <Link
                             href="/area-membri/biglietti"
                             className="btn-ghost !py-2 !px-3.5 text-xs sm:text-sm items-center justify-center gap-1.5 whitespace-nowrap border-av-green-deep/40 hover:border-av-green-deep/70"

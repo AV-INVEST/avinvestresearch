@@ -30,6 +30,8 @@ export interface MemberLiveEventTicket {
   meetAvailableFromIso: string | null;
   /** Presente solo quando l'accesso Meet è consentito adesso. */
   meetUrl: string | null;
+  /** true quando l'evento è già concluso (nessun accesso Meet). */
+  hasEnded: boolean;
 }
 
 export interface MemberLiveEventsSummary {
@@ -115,6 +117,7 @@ export async function listMemberLiveEventTickets(
           currency: row.currency,
           meetAvailableFromIso: valid ? new Date(meetWindowStartMs).toISOString() : null,
           meetUrl: meetAvailable ? ev.meetUrl ?? null : null,
+          hasEnded: nowMs > endMs,
         };
       });
 

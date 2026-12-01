@@ -2,6 +2,7 @@ import { getStripeClient, isStripeConfigured } from '@/lib/stripe/client';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 import { normalizeEmail } from '@/lib/stripe/normalize';
 import { findAbandonedPendingTicketIds } from '@/lib/stripe/live-event-sync';
+import { LIVE_EVENT_DEFAULT_DURATION_MIN } from '@/lib/admin/live-event-shared';
 import Stripe from 'stripe';
 
 export interface SubscriptionBillingRow {
@@ -53,6 +54,10 @@ export interface LiveEventTicketBillingRow {
   status: 'pending' | 'succeeded' | 'failed' | 'refunded';
   refundedAt: Date | null;
   refundedAmount: number | null;
+  /** Documento Stripe (fattura o ricevuta) se esistente, altrimenti null. */
+  receiptUrl: string | null;
+  /** true quando l'evento è già concluso: nessun accesso al biglietto. */
+  eventHasEnded: boolean;
 }
 
 export type BillingRow =
@@ -194,10 +199,61 @@ export async function loadBillingHistory(
 }
 
 /**
+ * Risolve il documento Stripe di un biglietto Evento Live usando ESCLUSIVAMENTE
+ * i riferimenti salvati sul record (`checkoutSessionId` / `paymentIntentId`).
+ * Preferisce la fattura (Invoice) collegata alla sessione di checkout quando
+ * presente; in alternativa usa la ricevuta della transazione effettivamente
+ * pagata (`Charge.receipt_url`). Restituisce `null` quando Stripe non ha
+ * generato alcun documento (es. pagamento a 0 € con coupon): nessun URL viene
+ * mai inventato.
+ */
+async function resolveLiveEventTicketReceiptUrl(
+  stripe: Stripe,
+  refs: { checkoutSessionId: string; paymentIntentId: string | null },
+): Promise<string | null> {
+  try {
+    const session = await stripe.checkout.sessions.retrieve(refs.checkoutSessionId, {
+      expand: ['invoice'],
+    });
+    const invoiceRef = session.invoice;
+    if (invoiceRef) {
+      const invoice =
+        typeof invoiceRef === 'string'
+          ? await stripe.invoices.retrieve(invoiceRef)
+          : invoiceRef;
+      const url = invoice.hosted_invoice_url || invoice.invoice_pdf || null;
+      if (url) return url;
+    }
+  } catch {
+    // Fattura non disponibile: si prosegue con la ricevuta della transazione.
+  }
+
+  if (refs.paymentIntentId) {
+    try {
+      const pi = await stripe.paymentIntents.retrieve(refs.paymentIntentId, {
+        expand: ['latest_charge'],
+      });
+      const charge =
+        pi.latest_charge && typeof pi.latest_charge === 'object'
+          ? pi.latest_charge
+          : typeof pi.latest_charge === 'string'
+            ? await stripe.charges.retrieve(pi.latest_charge)
+            : null;
+      if (charge?.receipt_url) return charge.receipt_url;
+    } catch {
+      // Nessun documento recuperabile: il biglietto resta senza ricevuta.
+    }
+  }
+
+  return null;
+}
+
+/**
  * Biglietti degli Eventi Live Premium dell'utente autenticato (tabella
  * `LiveEventTicket`), da includere nella cronologia acquisti. Il nome
- * dell'evento arriva dalla relazione Prisma esistente. Nessuna fattura viene
- * inventata: i biglietti non hanno un documento fiscale dedicato.
+ * dell'evento arriva dalla relazione Prisma esistente. La ricevuta viene
+ * recuperata da Stripe (fattura o ricevuta della transazione) solo per gli
+ * acquisti effettivamente pagati; nessuna ricevuta viene inventata.
  */
 export async function loadLiveEventTicketRows(
   userEmailRaw: string | null | undefined,
@@ -205,6 +261,15 @@ export async function loadLiveEventTicketRows(
   if (!isDatabaseConfigured()) return [];
   const userEmail = normalizeEmail(userEmailRaw);
   if (!userEmail) return [];
+
+  let stripe: Stripe | null = null;
+  if (isStripeConfigured()) {
+    try {
+      stripe = getStripeClient();
+    } catch {
+      stripe = null;
+    }
+  }
 
   try {
     const rows = await prisma.liveEventTicket.findMany({
@@ -217,11 +282,12 @@ export async function loadLiveEventTicketRows(
         currency: true,
         status: true,
         checkoutSessionId: true,
+        paymentIntentId: true,
         purchasedAt: true,
         refundedAt: true,
         refundedAmount: true,
         createdAt: true,
-        event: { select: { title: true } },
+        event: { select: { title: true, startsAt: true, endsAt: true } },
       },
     });
 
@@ -233,24 +299,46 @@ export async function loadLiveEventTicketRows(
       pendingRows.map((r) => ({ id: r.id, checkoutSessionId: r.checkoutSessionId })),
     );
 
-    return rows
-      .filter((r) => {
-        if (r.status === 'succeeded' || r.status === 'refunded') return true;
-        if (r.status === 'pending') return !abandonedPendingIds.has(r.id);
-        return false;
-      })
-      .map((r): LiveEventTicketBillingRow => ({
-        kind: 'live-event-ticket',
-        id: `live-event-ticket:${r.id}`,
-        title: r.event.title,
-        eventId: r.eventId,
-        date: r.purchasedAt ?? r.createdAt,
-        amountTotal: r.amountTotal,
-        currency: (r.currency || 'EUR').toUpperCase(),
-        status: r.status,
-        refundedAt: r.refundedAt,
-        refundedAmount: r.refundedAmount,
-      }));
+    const visible = rows.filter((r) => {
+      if (r.status === 'succeeded' || r.status === 'refunded') return true;
+      if (r.status === 'pending') return !abandonedPendingIds.has(r.id);
+      return false;
+    });
+
+    const nowMs = Date.now();
+    return await Promise.all(
+      visible.map(async (r): Promise<LiveEventTicketBillingRow> => {
+        const endMs = r.event.endsAt
+          ? r.event.endsAt.getTime()
+          : r.event.startsAt.getTime() + LIVE_EVENT_DEFAULT_DURATION_MIN * 60_000;
+
+        // La ricevuta viene richiesta a Stripe solo per acquisti realmente
+        // pagati, riutilizzando i riferimenti del record: nessuna richiesta
+        // inutile per pending/failed.
+        const receiptUrl =
+          stripe && (r.status === 'succeeded' || r.status === 'refunded')
+            ? await resolveLiveEventTicketReceiptUrl(stripe, {
+                checkoutSessionId: r.checkoutSessionId,
+                paymentIntentId: r.paymentIntentId,
+              })
+            : null;
+
+        return {
+          kind: 'live-event-ticket',
+          id: `live-event-ticket:${r.id}`,
+          title: r.event.title,
+          eventId: r.eventId,
+          date: r.purchasedAt ?? r.createdAt,
+          amountTotal: r.amountTotal,
+          currency: (r.currency || 'EUR').toUpperCase(),
+          status: r.status,
+          refundedAt: r.refundedAt,
+          refundedAmount: r.refundedAmount,
+          receiptUrl,
+          eventHasEnded: nowMs > endMs,
+        };
+      }),
+    );
   } catch (err) {
     console.warn('[stripe:billing] loadLiveEventTicketRows error', {
       userEmail,
