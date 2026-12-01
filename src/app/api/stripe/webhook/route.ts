@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server';
 import type Stripe from 'stripe';
 import { getStripeClient, getStripeWebhookSecret } from '@/lib/stripe/client';
-import { markEventProcessed, metadataFromSession, syncPurchase, applyChargeRefund } from '@/lib/stripe/purchase-sync';
+import { metadataFromSession, syncPurchase, applyChargeRefund } from '@/lib/stripe/purchase-sync';
+import {
+  sessionLiveEventId,
+  syncLiveEventTicketFromSession,
+  markLiveEventTicketFailed,
+  applyLiveEventChargeRefund,
+} from '@/lib/stripe/live-event-sync';
 import {
   handleCheckoutSessionCompletedSubscription,
   handleSubscriptionUpsertFromStripe,
@@ -14,6 +20,9 @@ import { normalizeEmail } from '@/lib/stripe/normalize';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 
 export const dynamic = 'force-dynamic';
+
+/** Namespace dei lock consultivi per la deduplicazione dei webhook. */
+const WEBHOOK_LOCK_NAMESPACE = 'stripe_webhook_event';
 
 async function fetchInvoiceUrls(
   stripe: Stripe,
@@ -40,6 +49,12 @@ async function fetchInvoiceUrls(
 }
 
 async function handleCheckoutSessionCompleted(stripe: Stripe, session: Stripe.Checkout.Session): Promise<void> {
+  // Instradamento separato per i biglietti degli Eventi Live: non passa dalla
+  // logica dei prodotti/abbonamenti e non tocca la tabella Purchase.
+  if (sessionLiveEventId(session)) {
+    await syncLiveEventTicketFromSession(session);
+    return;
+  }
   const meta = metadataFromSession(session);
   const billingModeRaw = session.metadata?.billing_mode;
   const isSubscription = session.mode === 'subscription' || billingModeRaw === 'subscription';
@@ -80,6 +95,10 @@ async function handleCheckoutSessionCompleted(stripe: Stripe, session: Stripe.Ch
 }
 
 async function handleAsyncPaymentSucceeded(stripe: Stripe, session: Stripe.Checkout.Session): Promise<void> {
+  if (sessionLiveEventId(session)) {
+    await syncLiveEventTicketFromSession(session);
+    return;
+  }
   const meta = metadataFromSession(session);
   const userEmail = meta.user_email ?? normalizeEmail(session.customer_email);
   const productSlug = meta.product_slug;
@@ -108,6 +127,10 @@ async function handleAsyncPaymentSucceeded(stripe: Stripe, session: Stripe.Check
 }
 
 async function handleAsyncPaymentFailed(session: Stripe.Checkout.Session): Promise<void> {
+  if (sessionLiveEventId(session)) {
+    await markLiveEventTicketFailed(session.id);
+    return;
+  }
   const meta = metadataFromSession(session);
   const userEmail = meta.user_email ?? normalizeEmail(session.customer_email);
   const productSlug = meta.product_slug;
@@ -141,6 +164,10 @@ async function handleCheckoutSessionExpired(session: Stripe.Checkout.Session): P
     });
   } catch (err) {
     console.warn('[stripe:webhook] checkout.session.expired update failed', session.id, err);
+  }
+  // Biglietti evento: marca come failed il pending collegato alla sessione scaduta.
+  if (sessionLiveEventId(session)) {
+    await markLiveEventTicketFailed(session.id);
   }
 }
 
@@ -179,66 +206,96 @@ export async function POST(req: Request): Promise<Response> {
     );
   }
 
-  const idempotency = await markEventProcessed(event.id, event.type).catch((err) => {
-    const code = typeof err === 'object' && err !== null && 'code' in err ? (err as { code?: string }).code : null;
-    if (code === 'P2002') return { duplicate: true };
-    throw err;
-  });
-  if (idempotency.duplicate) {
-    return NextResponse.json({ received: true, duplicate: true });
-  }
-
+  // Idempotenza atomica per `event.id`.
+  //
+  // L'elaborazione avviene dentro una transazione PostgreSQL che:
+  //  1. acquisisce un lock consultivo transazionale su (namespace, event.id):
+  //     due notifiche concorrenti dello stesso evento vengono SERIALIZZATE su
+  //     tutte le istanze Vercel (la memoria del processo non è condivisa);
+  //  2. ricontrolla, DOPO aver ottenuto il lock, se l'evento è già registrato
+  //     (una notifica già elaborata non produce effetti duplicati);
+  //  3. registra il record `StripeEvent` NELLA STESSA transazione del
+  //     processing: se il processing o la registrazione falliscono, la
+  //     transazione è annullata, l'evento NON risulta elaborato e Stripe può
+  //     ritentare la consegna (nessun errore viene ignorato silenziosamente).
   try {
-    switch (event.type) {
-      case 'checkout.session.completed': {
-        const session = event.data.object as Stripe.Checkout.Session;
-        await handleCheckoutSessionCompleted(stripe, session);
-        break;
-      }
-      case 'checkout.session.async_payment_succeeded': {
-        const session = event.data.object as Stripe.Checkout.Session;
-        await handleAsyncPaymentSucceeded(stripe, session);
-        break;
-      }
-      case 'checkout.session.async_payment_failed': {
-        const session = event.data.object as Stripe.Checkout.Session;
-        await handleAsyncPaymentFailed(session);
-        break;
-      }
-      case 'checkout.session.expired': {
-        const session = event.data.object as Stripe.Checkout.Session;
-        await handleCheckoutSessionExpired(session);
-        break;
-      }
-      case 'charge.refunded': {
-        const charge = event.data.object as Stripe.Charge;
-        await applyChargeRefund(charge);
-        break;
-      }
-      case 'customer.subscription.created':
-      case 'customer.subscription.updated': {
-        const sub = event.data.object as Stripe.Subscription;
-        await handleSubscriptionUpsertFromStripe(sub);
-        break;
-      }
-      case 'customer.subscription.deleted': {
-        const sub = event.data.object as Stripe.Subscription;
-        await handleSubscriptionDeletedFromStripe(sub);
-        break;
-      }
-      case 'invoice.paid': {
-        const invoice = event.data.object as Stripe.Invoice;
-        await handleInvoicePaid(invoice);
-        break;
-      }
-      case 'invoice.payment_failed': {
-        const invoice = event.data.object as Stripe.Invoice;
-        await handleInvoicePaymentFailed(invoice);
-        break;
-      }
-      default:
-        break;
+    const outcome = await prisma.$transaction(
+      async (tx): Promise<'processed' | 'duplicate'> => {
+        // Il cast a testo evita che Prisma debba deserializzare il tipo `void`
+        // restituito da pg_advisory_xact_lock (che non è supportato).
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${WEBHOOK_LOCK_NAMESPACE}), hashtext(${event.id}))::text AS lock_acquired`;
+
+        const alreadyProcessed = await tx.stripeEvent.findUnique({
+          where: { eventId: event.id },
+          select: { id: true },
+        });
+        if (alreadyProcessed) {
+          return 'duplicate';
+        }
+
+        switch (event.type) {
+          case 'checkout.session.completed': {
+            const session = event.data.object as Stripe.Checkout.Session;
+            await handleCheckoutSessionCompleted(stripe, session);
+            break;
+          }
+          case 'checkout.session.async_payment_succeeded': {
+            const session = event.data.object as Stripe.Checkout.Session;
+            await handleAsyncPaymentSucceeded(stripe, session);
+            break;
+          }
+          case 'checkout.session.async_payment_failed': {
+            const session = event.data.object as Stripe.Checkout.Session;
+            await handleAsyncPaymentFailed(session);
+            break;
+          }
+          case 'checkout.session.expired': {
+            const session = event.data.object as Stripe.Checkout.Session;
+            await handleCheckoutSessionExpired(session);
+            break;
+          }
+          case 'charge.refunded': {
+            const charge = event.data.object as Stripe.Charge;
+            await applyChargeRefund(charge);
+            // Rimborsi relativi a biglietti evento (PaymentIntent non presente in Purchase).
+            await applyLiveEventChargeRefund(charge);
+            break;
+          }
+          case 'customer.subscription.created':
+          case 'customer.subscription.updated': {
+            const sub = event.data.object as Stripe.Subscription;
+            await handleSubscriptionUpsertFromStripe(sub);
+            break;
+          }
+          case 'customer.subscription.deleted': {
+            const sub = event.data.object as Stripe.Subscription;
+            await handleSubscriptionDeletedFromStripe(sub);
+            break;
+          }
+          case 'invoice.paid': {
+            const invoice = event.data.object as Stripe.Invoice;
+            await handleInvoicePaid(invoice);
+            break;
+          }
+          case 'invoice.payment_failed': {
+            const invoice = event.data.object as Stripe.Invoice;
+            await handleInvoicePaymentFailed(invoice);
+            break;
+          }
+          default:
+            break;
+        }
+
+        await tx.stripeEvent.create({ data: { eventId: event.id, type: event.type } });
+        return 'processed';
+      },
+      { timeout: 20000, maxWait: 10000 },
+    );
+
+    if (outcome === 'duplicate') {
+      return NextResponse.json({ received: true, duplicate: true });
     }
+    return NextResponse.json({ received: true, eventId: event.id });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown processing error';
     console.error('[stripe:webhook] Processing failed for event', event.id, '-', message);
@@ -247,6 +304,4 @@ export async function POST(req: Request): Promise<Response> {
       { status: 500 },
     );
   }
-
-  return NextResponse.json({ received: true, eventId: event.id });
 }
