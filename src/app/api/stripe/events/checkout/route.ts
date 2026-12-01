@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { createHash } from 'crypto';
 import Stripe from 'stripe';
 import { auth } from '@/auth';
 import { getStripeClient } from '@/lib/stripe/client';
@@ -31,72 +32,140 @@ interface EventCheckoutPayload {
 
 const CONSENT_VERSION_RE = /^v[0-9]+(\.[0-9]+)?$/;
 
-/**
- * Verifica che il Price ID configurato sia effettivamente un pagamento una
- * tantum da 9,90 € in EUR. Il risultato positivo/negativo è memorizzato per
- * un breve periodo per non interrogare Stripe a ogni checkout. In caso di
- * errore transitorio di rete non viene bloccata la vendita (il Price ID è
- * configurato lato server), ma la verifica viene ritentata alla richiesta
- * successiva.
- */
 const EXPECTED_PRICE_AMOUNT = LIVE_EVENT_TICKET_PRICE_AMOUNT;
 const EXPECTED_PRICE_CURRENCY = LIVE_EVENT_TICKET_PRICE_CURRENCY.toLowerCase();
 const PRICE_VALIDATION_TTL_MS = 10 * 60 * 1000;
-let priceValidationCache: { ok: boolean; checkedAt: number } | null = null;
+let priceValidationCache: { priceId: string; ok: boolean; checkedAt: number } | null = null;
 
+/** Modalità (test/live) attesa dedotta dalla chiave segreta Stripe. */
+function expectedStripeLivemode(): boolean | null {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) return null;
+  if (key.startsWith('sk_live_')) return true;
+  if (key.startsWith('sk_test_')) return false;
+  return null;
+}
+
+/** Sessione Stripe di competenza non più esistente (es. chiave di modalità diversa). */
+function isStripeMissingResource(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const e = err as { code?: string; statusCode?: number };
+  return e.code === 'resource_missing' || e.statusCode === 404;
+}
+
+/** Hash stabile e corto dell'email, usato nelle chiavi di idempotenza Stripe. */
+function emailHash(email: string): string {
+  return createHash('sha256').update(email).digest('hex').slice(0, 16);
+}
+
+/**
+ * Verifica (FAIL-CLOSED) che il Price ID configurato sia un pagamento una
+ * tantum da 9,90 € in EUR, attivo e coerente con la modalità test/live del
+ * client Stripe. Se Stripe non risponde NON si procede: senza una verifica
+ * valida non viene mai restituito un URL pagabile. Il risultato positivo è
+ * memorizzato per breve tempo; gli errori non vengono memorizzati.
+ */
 async function isLiveEventPriceValid(stripe: Stripe, priceId: string): Promise<boolean> {
   const now = Date.now();
-  if (priceValidationCache && now - priceValidationCache.checkedAt < PRICE_VALIDATION_TTL_MS) {
+  if (
+    priceValidationCache &&
+    priceValidationCache.priceId === priceId &&
+    now - priceValidationCache.checkedAt < PRICE_VALIDATION_TTL_MS
+  ) {
     return priceValidationCache.ok;
   }
   try {
     const price = await stripe.prices.retrieve(priceId);
+    const expectedLivemode = expectedStripeLivemode();
     const ok =
       price.type === 'one_time' &&
       price.unit_amount === EXPECTED_PRICE_AMOUNT &&
       String(price.currency).toLowerCase() === EXPECTED_PRICE_CURRENCY &&
-      price.active !== false;
+      price.active === true &&
+      (expectedLivemode === null || price.livemode === expectedLivemode);
     if (!ok) {
-      console.error('[stripe:live-event-checkout] Price ID non conforme: atteso pagamento una tantum 9,90 €.', {
-        priceId,
-        type: price.type,
-        unitAmount: price.unit_amount,
-        currency: price.currency,
-        active: price.active,
-      });
+      console.error(
+        '[stripe:live-event-checkout] Price ID non conforme: atteso pagamento una tantum 9,90 € attivo e coerente con la modalità test/live.',
+        {
+          priceId,
+          type: price.type,
+          unitAmount: price.unit_amount,
+          currency: price.currency,
+          active: price.active,
+          livemode: price.livemode,
+        },
+      );
     }
-    priceValidationCache = { ok, checkedAt: now };
+    priceValidationCache = { priceId, ok, checkedAt: now };
     return ok;
   } catch (err) {
-    // Verifica non effettuabile: non bloccare la vendita, riprova più tardi.
-    console.warn('[stripe:live-event-checkout] verifica Price ID non riuscita (si prosegue).', err);
-    return true;
+    // Fail-closed: se non è possibile verificare il prezzo, la vendita è bloccata.
+    console.error(
+      '[stripe:live-event-checkout] verifica Price ID non riuscita: vendita bloccata (fail-closed).',
+      err,
+    );
+    priceValidationCache = null;
+    return false;
   }
 }
 
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '0.0.0.0']);
+
+/** Normalizza un host `host[:port]`, rifiutando valori non plausibili. */
+function safeHost(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const value = raw.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  if (!value) return null;
+  const [hostname, port] = value.split(':');
+  if (!/^[a-z0-9.-]+$/i.test(hostname)) return null;
+  if (port !== undefined && !/^\d{1,5}$/.test(port)) return null;
+  return port ? `${hostname}:${port}` : hostname;
+}
+
+/**
+ * Base URL per i redirect di ritorno dal checkout.
+ *
+ * - Production Vercel → dominio di produzione del progetto (o dominio ufficiale).
+ * - Preview/deployment Vercel → lo stesso deployment (mai il dominio ufficiale).
+ * - Fuori Vercel (sviluppo locale) → solo host locali o URL pubblico configurato.
+ *
+ * Nessun redirect aperto basato su Host/Origin non verificati.
+ */
 function resolveBaseUrl(req: Request): string {
-  const PRODUCTION_URL = siteConfig.url.replace(/\/+$/, '');
-  const isProduction = process.env.NODE_ENV === 'production';
+  const official = siteConfig.url.replace(/\/+$/, '');
+  const vercelEnv = process.env.VERCEL_ENV;
 
-  const fromPublic = process.env.NEXT_PUBLIC_SITE_URL;
-  if (fromPublic && typeof fromPublic === 'string' && fromPublic.length > 0) {
-    const cleaned = fromPublic.replace(/\/+$/, '');
-    if (isProduction) {
-      if (cleaned.startsWith('https://avinvestresearch.com')) return cleaned;
-      return PRODUCTION_URL;
+  if (vercelEnv === 'production') {
+    const productionDomain = safeHost(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+    return productionDomain ? `https://${productionDomain}` : official;
+  }
+
+  if (vercelEnv === 'preview' || vercelEnv === 'development') {
+    const deploymentHost = safeHost(process.env.VERCEL_URL);
+    if (deploymentHost) return `https://${deploymentHost}`;
+    return official;
+  }
+
+  // Al di fuori di Vercel: si accettano solo host locali oppure l'URL pubblico
+  // configurato esplicitamente in NEXT_PUBLIC_SITE_URL.
+  const configured = process.env.NEXT_PUBLIC_SITE_URL;
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (LOCAL_HOSTNAMES.has(parsed.hostname) || process.env.NODE_ENV === 'production') {
+        return parsed.origin;
+      }
+    } catch {
+      /* configurazione non valida: si prosegue con i fallback */
     }
-    return cleaned;
   }
-  if (isProduction) return PRODUCTION_URL;
-
-  const origin = req.headers.get('origin');
-  if (origin && origin.startsWith('http')) return origin.replace(/\/+$/, '');
-  const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
-  if (host) {
-    const proto = req.headers.get('x-forwarded-proto') || (host.includes('localhost') ? 'http' : 'https');
-    return `${proto}://${host}`.replace(/\/+$/, '');
+  if (process.env.NODE_ENV !== 'production') {
+    const host = safeHost(req.headers.get('x-forwarded-host') ?? req.headers.get('host'));
+    if (host && LOCAL_HOSTNAMES.has(host.split(':')[0])) {
+      return `http://${host}`;
+    }
   }
-  return PRODUCTION_URL;
+  return official;
 }
 
 async function readPayload(req: Request): Promise<EventCheckoutPayload> {
@@ -117,6 +186,7 @@ async function readPayload(req: Request): Promise<EventCheckoutPayload> {
 
 type CheckoutOutcome =
   | { kind: 'succeeded' }
+  | { kind: 'processing' }
   | { kind: 'reused'; url: string; sessionId: string }
   | { kind: 'created'; url: string; sessionId: string }
   | { kind: 'stripe_error' }
@@ -214,14 +284,14 @@ async function handle(req: Request): Promise<Response> {
 
   let outcome: CheckoutOutcome;
   try {
-    // Blocco consultivo PostgreSQL su (utente, evento): serializza i checkout
-    // concorrenti su tutte le istanze serverless Vercel. Il controllo di
-    // duplicazione, il riuso della sessione aperta e la scrittura del biglietto
-    // avvengono tutti dentro il lock, così non possono partire due sessioni
-    // Stripe pagabili per lo stesso utente/evento (nessun doppio addebito).
+    // Lock consultivo transazionale PostgreSQL su (utente, evento): serializza i
+    // checkout concorrenti su TUTTE le istanze serverless Vercel (la memoria del
+    // processo non è condivisa tra istanze). Il lock è rilasciato al commit/rollback.
+    // All'interno: verifica stato reale della sessione precedente, creazione della
+    // nuova sessione e persistenza del biglietto avvengono in modo serializzato.
     outcome = await prisma.$transaction(
       async (tx): Promise<CheckoutOutcome> => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userEmail}), hashtext(${event.id}))`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userEmail}), hashtext(${event.id}))`;
 
         const existing = await tx.liveEventTicket.findUnique({
           where: { userEmail_eventId: { userEmail, eventId: event.id } },
@@ -231,46 +301,76 @@ async function handle(req: Request): Promise<Response> {
           return { kind: 'succeeded' };
         }
 
-        // Riusa una sessione ancora pagabile per evitare doppi addebiti.
+        // Verifica lo stato REALE della sessione precedente solo se il biglietto
+        // è ancora in attesa. Un biglietto rimborsato/fallito può essere
+        // riacquistato senza riusare la sessione precedente.
         if (existing?.status === 'pending' && existing.checkoutSessionId) {
+          let previous: Stripe.Checkout.Session | null = null;
           try {
-            const open = await stripe.checkout.sessions.retrieve(existing.checkoutSessionId);
-            if (open.status === 'open' && open.url) {
-              return { kind: 'reused', url: open.url, sessionId: open.id };
+            previous = await stripe.checkout.sessions.retrieve(existing.checkoutSessionId);
+          } catch (err) {
+            if (isStripeMissingResource(err)) {
+              previous = null; // la sessione non esiste più: si può procedere
+            } else {
+              // Fail-closed: senza poter escludere un pagamento già avvenuto non
+              // si crea una seconda sessione pagabile.
+              console.error('[stripe:live-event-checkout] verifica sessione precedente non riuscita', err);
+              return { kind: 'stripe_error' };
             }
-          } catch {
-            // sessione non recuperabile: si procede con una nuova
+          }
+          if (previous) {
+            if (previous.status === 'open' && previous.url) {
+              return { kind: 'reused', url: previous.url, sessionId: previous.id };
+            }
+            if (previous.status === 'complete') {
+              // Sessione già completata (anche con pagamento asincrono in corso o
+              // confermato in ritardo): non si crea una seconda sessione pagabile.
+              return { kind: 'processing' };
+            }
+            // 'expired': si procede con una nuova sessione.
           }
         }
 
         let checkoutSession: Stripe.Checkout.Session;
         try {
-          checkoutSession = await stripe.checkout.sessions.create({
-            mode: 'payment',
-            submit_type: 'pay',
-            customer_email: userEmail,
-            line_items: [{ price: priceId, quantity: 1 }],
-            metadata: {
-              live_event_id: event.id,
-              user_email: userEmail,
-              consent_terms_v: consentTermsVersion,
-              consent_at: consentAcceptedAt.toISOString(),
+          checkoutSession = await stripe.checkout.sessions.create(
+            {
+              mode: 'payment',
+              submit_type: 'pay',
+              customer_email: userEmail,
+              line_items: [{ price: priceId, quantity: 1 }],
+              metadata: {
+                live_event_id: event.id,
+                user_email: userEmail,
+                consent_terms_v: consentTermsVersion,
+                consent_at: consentAcceptedAt.toISOString(),
+              },
+              success_url: successUrl.toString() + '&session_id={CHECKOUT_SESSION_ID}',
+              cancel_url: cancelUrl.toString(),
+              billing_address_collection: 'auto',
+              allow_promotion_codes: true,
             },
-            success_url: successUrl.toString() + '&session_id={CHECKOUT_SESSION_ID}',
-            cancel_url: cancelUrl.toString(),
-            billing_address_collection: 'auto',
-            allow_promotion_codes: true,
-          });
+            {
+              // Idempotenza: una ritentata della stessa richiesta non crea una
+              // seconda sessione. La chiave cambia quando si sostituisce una
+              // sessione diversa, così un nuovo tentativo legittimo resta possibile.
+              idempotencyKey: `live-event-checkout:${event.id}:${emailHash(userEmail)}:${
+                existing?.checkoutSessionId ?? 'first'
+              }`,
+            },
+          );
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Errore Stripe';
           console.error('[stripe:live-event-checkout] creazione sessione fallita', message);
           return { kind: 'stripe_error' };
         }
 
-        if (!checkoutSession.url) {
+        if (!checkoutSession.url || checkoutSession.status !== 'open') {
           return { kind: 'no_url' };
         }
 
+        // Persistenza obbligatoria: se il biglietto non viene registrato la
+        // transazione fallisce e NON viene restituito alcun URL pagabile.
         await upsertPendingLiveEventTicket(
           {
             eventId: event.id,
@@ -300,12 +400,24 @@ async function handle(req: Request): Promise<Response> {
         { error: 'Hai già un biglietto valido per questo evento.', redirectTo: '/area-membri/biglietti' },
         { status: 409 },
       );
+    case 'processing':
+      return NextResponse.json(
+        {
+          error:
+            'Il pagamento per questo evento è già stato avviato ed è in elaborazione. Controlla «I miei biglietti».',
+          redirectTo: '/area-membri/biglietti',
+        },
+        { status: 409 },
+      );
     case 'reused':
       return NextResponse.json({ url: outcome.url, sessionId: outcome.sessionId, reused: true });
     case 'created':
       return NextResponse.json({ url: outcome.url, sessionId: outcome.sessionId });
     case 'stripe_error':
-      return NextResponse.json({ error: 'Impossibile preparare il pagamento. Riprova tra poco.' }, { status: 502 });
+      return NextResponse.json(
+        { error: 'Impossibile preparare il pagamento in sicurezza. Riprova tra poco.' },
+        { status: 502 },
+      );
     case 'no_url':
       return NextResponse.json({ error: 'Impossibile creare la sessione di pagamento.' }, { status: 502 });
   }

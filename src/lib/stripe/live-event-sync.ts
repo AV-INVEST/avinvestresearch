@@ -15,6 +15,16 @@ import { ensureUser } from '@/lib/stripe/purchase-sync';
 
 export const LIVE_EVENT_METADATA_KEY = 'live_event_id';
 
+/** Riconosce una violazione di vincolo univoco Prisma (P2002). */
+function isUniqueViolation(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: string }).code === 'P2002'
+  );
+}
+
 /** Estrae l'id dell'evento dal metadata della sessione, se presente. */
 export function sessionLiveEventId(session: Stripe.Checkout.Session): string | null {
   const raw = session.metadata?.[LIVE_EVENT_METADATA_KEY];
@@ -70,11 +80,21 @@ export async function syncLiveEventTicket(input: SyncLiveEventTicketInput): Prom
 
   const existing = await prisma.liveEventTicket.findUnique({
     where: { userEmail_eventId: { userEmail: email, eventId: input.eventId } },
-    select: { status: true },
+    select: { status: true, checkoutSessionId: true },
   });
   if (existing?.status === 'succeeded' || existing?.status === 'refunded') {
     // Stato consolidato: non declassare un biglietto valido né riattivare un
     // biglietto rimborsato a causa di eventi Stripe duplicati o fuori ordine.
+    return;
+  }
+  if (
+    existing?.checkoutSessionId &&
+    existing.checkoutSessionId !== input.checkoutSessionId &&
+    input.status !== 'succeeded'
+  ) {
+    // Notifica (pending/failed) riferita a una sessione Stripe superata: non
+    // deve sovrascrivere i dati appartenenti alla sessione corrente. Un
+    // pagamento in ritardo (succeeded) viene invece accettato.
     return;
   }
 
@@ -100,14 +120,15 @@ export async function syncLiveEventTicket(input: SyncLiveEventTicketInput): Prom
       update: data,
     });
   } catch (err) {
-    const code = typeof err === 'object' && err !== null && 'code' in err ? (err as { code?: string }).code : null;
-    if (code === 'P2002') {
-      console.warn('[stripe:live-event] collisione univoca sul biglietto, ignorata', {
-        eventId: input.eventId,
-        checkoutSessionId: input.checkoutSessionId,
-      });
-      return;
-    }
+    if (!isUniqueViolation(err)) throw err;
+    // Concorrenza su una chiave univoca (webhook simultanei): se lo stato
+    // consolidato è stato raggiunto nel frattempo l'effetto è già applicato,
+    // altrimenti l'errore viene propagato perché Stripe possa ritentare.
+    const current = await prisma.liveEventTicket.findUnique({
+      where: { userEmail_eventId: { userEmail: email, eventId: input.eventId } },
+      select: { status: true },
+    });
+    if (current?.status === 'succeeded' || current?.status === 'refunded') return;
     throw err;
   }
 }
@@ -151,16 +172,14 @@ export async function upsertPendingLiveEventTicket(
     consentAcceptedAt: input.consentAcceptedAt ?? undefined,
   };
 
-  try {
-    await db.liveEventTicket.upsert({
-      where: { userEmail_eventId: { userEmail: email, eventId: input.eventId } },
-      create: { eventId: input.eventId, userEmail: email, ...data },
-      update: data,
-    });
-  } catch (err) {
-    const code = typeof err === 'object' && err !== null && 'code' in err ? (err as { code?: string }).code : null;
-    if (code !== 'P2002') throw err;
-  }
+  // Nessun errore viene ignorato: se la persistenza fallisce, l'eccezione
+  // risale al chiamante (la transazione di checkout viene annullata e non
+  // viene restituito alcun URL pagabile).
+  await db.liveEventTicket.upsert({
+    where: { userEmail_eventId: { userEmail: email, eventId: input.eventId } },
+    create: { eventId: input.eventId, userEmail: email, ...data },
+    update: data,
+  });
 }
 
 /** Sincronizza il biglietto a partire da una sessione Stripe di checkout. */
@@ -213,14 +232,12 @@ export async function syncLiveEventTicketFromSession(
 /** Marca come `failed` un biglietto `pending` la cui sessione è scaduta/fallita. */
 export async function markLiveEventTicketFailed(checkoutSessionId: string): Promise<void> {
   if (!isDatabaseConfigured()) return;
-  try {
-    await prisma.liveEventTicket.updateMany({
-      where: { checkoutSessionId, status: 'pending' },
-      data: { status: 'failed' },
-    });
-  } catch (err) {
-    console.warn('[stripe:live-event] aggiornamento biglietto a failed non riuscito', err);
-  }
+  // Nessun errore ignorato: se l'aggiornamento fallisce l'eccezione risale al
+  // webhook, che risponde 500 e Stripe ritenta la consegna.
+  await prisma.liveEventTicket.updateMany({
+    where: { checkoutSessionId, status: 'pending' },
+    data: { status: 'failed' },
+  });
 }
 
 /** Applica un rimborso (totale o parziale) al biglietto collegato al PaymentIntent. */
