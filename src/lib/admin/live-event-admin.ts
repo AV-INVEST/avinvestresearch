@@ -73,10 +73,11 @@ type LiveEventWithCount = {
   endsAt: Date | null;
   meetUrl: string | null;
   publishedAt: Date | null;
+  /** Totale biglietti associati, qualsiasi stato. */
   _count: { tickets: number };
 };
 
-function toRow(event: LiveEventWithCount): LiveEventAdminRow {
+function toRow(event: LiveEventWithCount, ticketsSold: number): LiveEventAdminRow {
   return {
     id: event.id,
     slug: event.slug,
@@ -87,7 +88,8 @@ function toRow(event: LiveEventWithCount): LiveEventAdminRow {
     startsAtLocalInput: utcToRomeLocalInput(event.startsAt),
     durationMin: durationFromDates(event.startsAt, event.endsAt),
     meetUrl: event.meetUrl,
-    ticketsSold: event._count.tickets,
+    ticketsSold,
+    ticketsTotal: event._count.tickets,
     publishedAtIso: event.publishedAt ? event.publishedAt.toISOString() : null,
   };
 }
@@ -112,10 +114,17 @@ export async function listLiveEventsAdmin(): Promise<LiveEventAdminRow[]> {
   const rows = await prisma.liveEvent.findMany({
     orderBy: [{ startsAt: SORT_DESC }, { createdAt: SORT_DESC }],
     include: {
-      _count: { select: { tickets: { where: { status: 'succeeded' } } } },
+      _count: { select: { tickets: true } },
     },
   });
-  return rows.map(toRow);
+  // Biglietti venduti (succeeded) per evento, per il contatore "venduti" del pannello.
+  const soldGroups = await prisma.liveEventTicket.groupBy({
+    by: ['eventId'],
+    where: { status: 'succeeded' },
+    _count: { _all: true },
+  });
+  const soldByEvent = new Map(soldGroups.map((g) => [g.eventId, g._count._all]));
+  return rows.map((row) => toRow(row, soldByEvent.get(row.id) ?? 0));
 }
 
 /** Campi evento validati a partire dal FormData del pannello admin. */
@@ -244,15 +253,24 @@ export async function setLiveEventStatusAdmin(
 
   const existing = await prisma.liveEvent.findUnique({
     where: { id },
-    select: { id: true, publishedAt: true, meetUrl: true },
+    select: { id: true, publishedAt: true, meetUrl: true, startsAt: true },
   });
   if (!existing) return { ok: false, error: 'Evento non trovato.' };
 
-  if (status === 'PUBLISHED' && !existing.meetUrl) {
-    return {
-      ok: false,
-      error: 'Impossibile pubblicare: aggiungi prima il link Google Meet nell\u2019evento.',
-    };
+  if (status === 'PUBLISHED') {
+    if (!existing.meetUrl) {
+      return {
+        ok: false,
+        error: 'Impossibile pubblicare: aggiungi prima il link Google Meet nell\u2019evento.',
+      };
+    }
+    if (existing.startsAt.getTime() <= Date.now()) {
+      return {
+        ok: false,
+        error:
+          'Impossibile pubblicare: la data di inizio deve essere futura. Modifica l\u2019evento per aggiornarla.',
+      };
+    }
   }
 
   const data: Prisma.LiveEventUpdateInput = { status };
@@ -273,6 +291,47 @@ export async function setLiveEventStatusAdmin(
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Errore durante l'aggiornamento stato.",
+    };
+  }
+}
+
+export async function deleteLiveEventAdmin(id: string): Promise<LiveEventActionResult> {
+  const guard = await requireAdmin();
+  if (!guard.ok) return { ok: false, error: guard.error };
+
+  const existing = await prisma.liveEvent.findUnique({
+    where: { id },
+    select: { id: true, status: true },
+  });
+  if (!existing) return { ok: false, error: 'Evento non trovato.' };
+
+  if (existing.status !== 'DRAFT' && existing.status !== 'ARCHIVED') {
+    return {
+      ok: false,
+      error: 'Solo gli eventi in bozza o archiviati possono essere eliminati definitivamente.',
+    };
+  }
+
+  // Controllo su TUTTI i biglietti, qualsiasi stato (pending, failed, refunded, succeeded).
+  const ticketsTotal = await prisma.liveEventTicket.count({ where: { eventId: id } });
+  if (ticketsTotal > 0) {
+    return {
+      ok: false,
+      error: `Eliminazione non consentita: risultano ${ticketsTotal} biglietti associati (anche non pagati). Archivia l'evento per conservarne lo storico.`,
+    };
+  }
+
+  try {
+    // Nessuna cancellazione a cascata: il vincolo DB (onDelete: Restrict) impedisce
+    // comunque l'eliminazione di un evento con biglietti associati.
+    await prisma.liveEvent.delete({ where: { id } });
+    revalidatePath('/admin/eventi');
+    revalidatePath('/admin');
+    return { ok: true, message: 'Evento eliminato definitivamente.' };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Errore durante l'eliminazione dell'evento.",
     };
   }
 }

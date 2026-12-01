@@ -55,6 +55,8 @@ export interface LiveEventAdminRow {
   meetUrl: string | null;
   /** Biglietti venduti (status succeeded). */
   ticketsSold: number;
+  /** Totale biglietti associati, qualsiasi stato (incl. pending/failed/refunded). */
+  ticketsTotal: number;
   publishedAtIso: string | null;
 }
 

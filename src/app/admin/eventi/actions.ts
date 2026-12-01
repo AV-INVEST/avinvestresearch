@@ -2,6 +2,7 @@
 
 import {
   createLiveEventAdmin,
+  deleteLiveEventAdmin,
   saveLiveEventAdmin,
   setLiveEventStatusAdmin,
 } from '@/lib/admin/live-event-admin';
@@ -20,4 +21,8 @@ export async function actionSetLiveEventStatus(
   status: LiveEventManageableStatus,
 ) {
   return setLiveEventStatusAdmin(id, status);
+}
+
+export async function actionDeleteLiveEvent(id: string) {
+  return deleteLiveEventAdmin(id);
 }

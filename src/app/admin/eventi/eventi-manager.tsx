@@ -8,6 +8,7 @@ import {
   Archive,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Loader2,
   Pencil,
@@ -15,12 +16,14 @@ import {
   RotateCcw,
   Send,
   Ticket,
+  Trash2,
   Undo2,
   X,
 } from 'lucide-react';
 import GlassCard from '@/components/ui/GlassCard';
 import {
   actionCreateLiveEvent,
+  actionDeleteLiveEvent,
   actionSaveLiveEvent,
   actionSetLiveEventStatus,
 } from './actions';
@@ -183,6 +186,200 @@ export default function EventiManager({ initial }: Props) {
     run(() => actionSetLiveEventStatus(id, status), { busy: id });
   };
 
+  const removeEvent = (event: LiveEventAdminRow) => {
+    const confirmed = window.confirm(
+      `Eliminare definitivamente "${event.title}"? L'operazione è irreversibile ed è consentita solo se l'evento non ha alcun biglietto associato.`,
+    );
+    if (!confirmed) return;
+    run(() => actionDeleteLiveEvent(event.id), { busy: event.id });
+  };
+
+  /** Un evento è pubblicabile solo con link Meet e data di inizio futura (verificato anche lato server). */
+  const isPublishable = (event: LiveEventAdminRow) =>
+    Boolean(event.meetUrl) &&
+    new Date(event.startsAtIso).getTime() > new Date().getTime();
+
+  const archivedEvents = initial.filter((event) => event.status === 'ARCHIVED');
+  const activeEvents = initial.filter((event) => event.status !== 'ARCHIVED');
+
+  const renderEvent = (event: LiveEventAdminRow) => {
+    const isEditing = editingId === event.id;
+    const busy = isPending && busyId === event.id;
+    const canPublish = isPublishable(event);
+    const canDelete =
+      (event.status === 'DRAFT' || event.status === 'ARCHIVED') && event.ticketsTotal === 0;
+
+    return (
+      <li key={event.id} className="px-4 py-4 sm:px-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-white sm:text-base">
+                {event.title}
+              </h3>
+              <span
+                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                  STATUS_BADGE[event.status]
+                }`}
+              >
+                {LIVE_EVENT_STATUS_LABELS[event.status]}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-av-line bg-av-bg-2/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-av-muted">
+                <Ticket className="h-2.5 w-2.5" aria-hidden="true" />
+                {event.ticketsSold} venduti
+              </span>
+            </div>
+
+            {event.description ? (
+              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-av-muted/95">
+                {event.description}
+              </p>
+            ) : null}
+
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-av-muted">
+              <span className="inline-flex items-center gap-1">
+                <CalendarClock className="h-3 w-3" aria-hidden="true" />
+                {formatRomeDateTime(event.startsAtIso)}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3 w-3" aria-hidden="true" />
+                {event.durationMin} min
+              </span>
+              <span>Prezzo: {LIVE_EVENT_PRICE_LABEL}</span>
+              <span className="inline-flex items-center gap-1">
+                {event.meetUrl ? (
+                  <>
+                    <CheckCircle2 className="h-3 w-3 text-av-green" aria-hidden="true" />
+                    Meet configurato
+                  </>
+                ) : (
+                  <>
+                    <AlertCircle className="h-3 w-3 text-av-yellow" aria-hidden="true" />
+                    Meet mancante
+                  </>
+                )}
+              </span>
+              <span className="text-av-muted/70">slug: {event.slug}</span>
+            </div>
+          </div>
+
+          <div className="flex flex-none flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingId(isEditing ? null : event.id)}
+              aria-expanded={isEditing}
+              aria-controls={`edit-event-${event.id}`}
+              disabled={busy}
+              className={BTN_GHOST}
+            >
+              {isEditing ? (
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {isEditing ? 'Chiudi' : 'Modifica'}
+            </button>
+
+            {event.status === 'PUBLISHED' ? (
+              <button
+                type="button"
+                onClick={() => setStatus(event.id, 'DRAFT')}
+                disabled={busy}
+                className={BTN_GHOST}
+              >
+                <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Riporta in bozza
+              </button>
+            ) : event.status === 'DRAFT' ? (
+              <button
+                type="button"
+                onClick={() => setStatus(event.id, 'PUBLISHED')}
+                disabled={busy || !canPublish}
+                title={
+                  canPublish
+                    ? undefined
+                    : 'Serve un link Google Meet valido e una data di inizio futura.'
+                }
+                className={BTN_GHOST}
+              >
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                Pubblica
+              </button>
+            ) : null}
+
+            {event.status === 'ARCHIVED' ? (
+              <button
+                type="button"
+                onClick={() => setStatus(event.id, 'DRAFT')}
+                disabled={busy}
+                className={BTN_GHOST}
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Ripristina
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setStatus(event.id, 'ARCHIVED')}
+                disabled={busy}
+                className={BTN_GHOST}
+              >
+                <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                Archivia
+              </button>
+            )}
+
+            {canDelete ? (
+              <button
+                type="button"
+                onClick={() => removeEvent(event)}
+                disabled={busy}
+                title="Consentito solo per eventi in bozza o archiviati senza biglietti associati."
+                className={BTN_GHOST}
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Elimina definitivamente
+              </button>
+            ) : null}
+
+            {busy ? <Loader2 className="h-4 w-4 animate-spin text-av-muted" /> : null}
+          </div>
+        </div>
+
+        {isEditing ? (
+          <form
+            id={`edit-event-${event.id}`}
+            onSubmit={(e) => handleSave(e, event.id)}
+            className="mt-4 grid gap-3 rounded-xl border border-av-line bg-av-bg-2/40 p-4 sm:grid-cols-2"
+          >
+            <EventFields
+              defaults={{
+                title: event.title,
+                description: event.description ?? '',
+                startsAtLocalInput: event.startsAtLocalInput,
+                durationMin: event.durationMin,
+                meetUrl: event.meetUrl ?? '',
+              }}
+            />
+            <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+              <button type="submit" disabled={busy} className={BTN_PRIMARY}>
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Pencil className="h-4 w-4" />
+                )}
+                SALVA MODIFICHE
+              </button>
+              <span className="text-[11px] text-av-muted">
+                Slug stabile: <code className="font-mono text-av-green/90">{event.slug}</code>
+              </span>
+            </div>
+          </form>
+        ) : null}
+      </li>
+    );
+  };
+
   return (
     <div className="space-y-5">
       {banner ? (
@@ -235,7 +432,7 @@ export default function EventiManager({ initial }: Props) {
       <GlassCard className="overflow-hidden p-0">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
           <h2 className="font-display text-base font-semibold text-white">
-            Eventi ({initial.length})
+            Eventi ({activeEvents.length})
           </h2>
           <span className="inline-flex items-center gap-1.5 text-xs text-av-muted">
             <Ticket className="h-3.5 w-3.5 text-av-green" aria-hidden="true" />
@@ -252,180 +449,54 @@ export default function EventiManager({ initial }: Props) {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-white">Nessun evento creato</p>
                 <p className="mt-1 text-xs text-av-muted">
-                  Crea il primo evento usando il modulo sopra. Nessuna cancellazione fisica è
-                  prevista: gli eventi si archiviano.
+                  Crea il primo evento usando il modulo sopra. Gli eventi con biglietti venduti
+                  non si eliminano: si archiviano per conservarne lo storico.
                 </p>
               </div>
             </div>
           </div>
+        ) : activeEvents.length === 0 ? (
+          <p className="border-t border-av-line px-5 py-6 text-xs text-av-muted sm:px-6">
+            Nessun evento attivo: bozze ed eventi pubblicati compariranno qui. Gli eventi
+            archiviati sono nella sezione dedicata qui sotto.
+          </p>
         ) : (
           <ul className="divide-y divide-av-line border-t border-av-line">
-            {initial.map((event) => {
-              const isEditing = editingId === event.id;
-              const busy = isPending && busyId === event.id;
-              return (
-                <li key={event.id} className="px-4 py-4 sm:px-6">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-semibold text-white sm:text-base">
-                          {event.title}
-                        </h3>
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                            STATUS_BADGE[event.status]
-                          }`}
-                        >
-                          {LIVE_EVENT_STATUS_LABELS[event.status]}
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded-full border border-av-line bg-av-bg-2/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-av-muted">
-                          <Ticket className="h-2.5 w-2.5" aria-hidden="true" />
-                          {event.ticketsSold} venduti
-                        </span>
-                      </div>
-
-                      {event.description ? (
-                        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-av-muted/95">
-                          {event.description}
-                        </p>
-                      ) : null}
-
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-av-muted">
-                        <span className="inline-flex items-center gap-1">
-                          <CalendarClock className="h-3 w-3" aria-hidden="true" />
-                          {formatRomeDateTime(event.startsAtIso)}
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3 w-3" aria-hidden="true" />
-                          {event.durationMin} min
-                        </span>
-                        <span>Prezzo: {LIVE_EVENT_PRICE_LABEL}</span>
-                        <span className="inline-flex items-center gap-1">
-                          {event.meetUrl ? (
-                            <>
-                              <CheckCircle2 className="h-3 w-3 text-av-green" aria-hidden="true" />
-                              Meet configurato
-                            </>
-                          ) : (
-                            <>
-                              <AlertCircle className="h-3 w-3 text-av-yellow" aria-hidden="true" />
-                              Meet mancante
-                            </>
-                          )}
-                        </span>
-                        <span className="text-av-muted/70">slug: {event.slug}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-none flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setEditingId(isEditing ? null : event.id)}
-                        aria-expanded={isEditing}
-                        aria-controls={`edit-event-${event.id}`}
-                        disabled={busy}
-                        className={BTN_GHOST}
-                      >
-                        {isEditing ? (
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        {isEditing ? 'Chiudi' : 'Modifica'}
-                      </button>
-
-                      {event.status !== 'PUBLISHED' ? (
-                        <button
-                          type="button"
-                          onClick={() => setStatus(event.id, 'PUBLISHED')}
-                          disabled={busy}
-                          className={BTN_GHOST}
-                        >
-                          <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                          Pubblica
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setStatus(event.id, 'DRAFT')}
-                          disabled={busy}
-                          className={BTN_GHOST}
-                        >
-                          <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          Riporta in bozza
-                        </button>
-                      )}
-
-                      {event.status === 'ARCHIVED' ? (
-                        <button
-                          type="button"
-                          onClick={() => setStatus(event.id, 'DRAFT')}
-                          disabled={busy}
-                          className={BTN_GHOST}
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                          Ripristina
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setStatus(event.id, 'ARCHIVED')}
-                          disabled={busy}
-                          className={BTN_GHOST}
-                        >
-                          <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                          Archivia
-                        </button>
-                      )}
-
-                      {busy ? <Loader2 className="h-4 w-4 animate-spin text-av-muted" /> : null}
-                    </div>
-                  </div>
-
-                  {isEditing ? (
-                    <form
-                      id={`edit-event-${event.id}`}
-                      onSubmit={(e) => handleSave(e, event.id)}
-                      className="mt-4 grid gap-3 rounded-xl border border-av-line bg-av-bg-2/40 p-4 sm:grid-cols-2"
-                    >
-                      <EventFields
-                        defaults={{
-                          title: event.title,
-                          description: event.description ?? '',
-                          startsAtLocalInput: event.startsAtLocalInput,
-                          durationMin: event.durationMin,
-                          meetUrl: event.meetUrl ?? '',
-                        }}
-                      />
-                      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-                        <button type="submit" disabled={busy} className={BTN_PRIMARY}>
-                          {busy ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Pencil className="h-4 w-4" />
-                          )}
-                          SALVA MODIFICHE
-                        </button>
-                        <span className="text-[11px] text-av-muted">
-                          Slug stabile: <code className="font-mono text-av-green/90">{event.slug}</code>
-                        </span>
-                      </div>
-                    </form>
-                  ) : null}
-                </li>
-              );
-            })}
+            {activeEvents.map(renderEvent)}
           </ul>
         )}
       </GlassCard>
+
+      {archivedEvents.length > 0 ? (
+        <GlassCard className="overflow-hidden p-0">
+          <details>
+            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6 [&::-webkit-details-marker]:hidden">
+              <h2 className="font-display text-base font-semibold text-white">
+                Eventi archiviati ({archivedEvents.length})
+              </h2>
+              <span className="inline-flex items-center gap-1.5 text-xs text-av-muted">
+                <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                Storico — ripristinabili in bozza
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+            </summary>
+            <ul className="divide-y divide-av-line border-t border-av-line">
+              {archivedEvents.map(renderEvent)}
+            </ul>
+          </details>
+        </GlassCard>
+      ) : null}
 
       <div className="flex items-start gap-2.5 rounded-xl border border-av-line bg-av-bg-2/40 px-4 py-3 text-xs leading-relaxed text-av-muted">
         <AlertCircle className="mt-0.5 h-4 w-4 flex-none text-av-green" aria-hidden="true" />
         <p>
           Il link Meet è un dato privato: resta visibile solo qui e non viene mai esposto
-          nelle pagine pubbliche. Gli eventi non si eliminano fisicamente: usa
-          <span className="text-white"> Archivia</span>. La gestione degli annullamenti con
-          biglietti già venduti sarà introdotta nella fase pagamenti/rimborsi.
+          nelle pagine pubbliche. Un evento archiviato mostra
+          <span className="text-white"> Ripristina</span> (torna in bozza) e non
+          <span className="text-white"> Pubblica</span>. Da bozza si pubblica solo con link
+          Meet valido e data di inizio futura. L&apos;eliminazione definitiva è riservata a
+          bozze ed eventi archiviati <span className="text-white">senza alcun biglietto</span>
+          {' '}associato; gli eventi con biglietti venduti non si eliminano mai.
         </p>
       </div>
     </div>
