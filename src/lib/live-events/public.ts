@@ -1,4 +1,5 @@
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
+import { LIVE_EVENT_DEFAULT_DURATION_MIN } from '@/lib/admin/live-event-shared';
 
 /**
  * Query pubblica degli Eventi Live Premium.
@@ -21,11 +22,12 @@ export interface PublicLiveEvent {
 }
 
 export interface PublicLiveEventsResult {
+  ongoing: PublicLiveEvent[];
   upcoming: PublicLiveEvent[];
   past: PublicLiveEvent[];
 }
 
-const EMPTY: PublicLiveEventsResult = { upcoming: [], past: [] };
+const EMPTY: PublicLiveEventsResult = { ongoing: [], upcoming: [], past: [] };
 
 export async function listPublicLiveEvents(now: Date = new Date()): Promise<PublicLiveEventsResult> {
   if (!isDatabaseConfigured()) return EMPTY;
@@ -45,6 +47,7 @@ export async function listPublicLiveEvents(now: Date = new Date()): Promise<Publ
       orderBy: { startsAt: 'asc' },
     });
 
+    const ongoing: PublicLiveEvent[] = [];
     const upcoming: PublicLiveEvent[] = [];
     const past: PublicLiveEvent[] = [];
     const nowMs = now.getTime();
@@ -60,14 +63,21 @@ export async function listPublicLiveEvents(now: Date = new Date()): Promise<Publ
         priceAmount: r.priceAmount,
         currency: r.currency,
       };
-      if (r.startsAt.getTime() > nowMs) upcoming.push(item);
-      else past.push(item);
+      const startMs = r.startsAt.getTime();
+      // Senza fine esplicita si usa la durata predefinita già prevista dal
+      // progetto: l'evento resta "in corso" fino a `startsAt + durata`.
+      const endMs = r.endsAt
+        ? r.endsAt.getTime()
+        : startMs + LIVE_EVENT_DEFAULT_DURATION_MIN * 60_000;
+      if (nowMs < startMs) upcoming.push(item);
+      else if (nowMs > endMs) past.push(item);
+      else ongoing.push(item);
     }
 
     // Storico: evento più recente in cima.
     past.reverse();
 
-    return { upcoming, past };
+    return { ongoing, upcoming, past };
   } catch (err) {
     console.error('[live-events:public] caricamento eventi pubblici fallito', err);
     return EMPTY;

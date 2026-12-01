@@ -591,12 +591,12 @@ export default async function ProfiloPage() {
                 return (
                   <div
                     key={row.id}
-                    className="rounded-2xl border border-av-line bg-av-bg-2/40 p-4 sm:p-5"
+                    className="min-w-0 rounded-2xl border border-av-line bg-av-bg-2/40 p-4 sm:p-5"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-display text-base font-semibold text-white sm:text-lg truncate">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <p className="min-w-0 break-words font-display text-base font-semibold text-white sm:text-lg">
                             {row.title}
                           </p>
                           <span
@@ -634,7 +634,7 @@ export default async function ProfiloPage() {
                           </div>
                         ) : null}
                       </div>
-                      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+                      <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
                         {/* Il link al biglietto è mostrato solo per un evento
                             ancora accessibile: biglietto valido e non concluso. */}
                         {row.kind === 'live-event-ticket' &&
@@ -642,7 +642,7 @@ export default async function ProfiloPage() {
                         !row.eventHasEnded ? (
                           <Link
                             href="/area-membri/biglietti"
-                            className="btn-ghost !py-2 !px-3.5 text-xs sm:text-sm items-center justify-center gap-1.5 whitespace-nowrap border-av-green-deep/40 hover:border-av-green-deep/70"
+                            className="btn-ghost w-full !px-3.5 !py-2 text-center text-xs items-center justify-center gap-1.5 sm:w-auto sm:text-sm border-av-green-deep/40 hover:border-av-green-deep/70"
                           >
                             <Ticket className="h-4 w-4 text-av-green" />
                             Vai al biglietto
@@ -653,7 +653,7 @@ export default async function ProfiloPage() {
                         row.status === 'succeeded' ? (
                           <Link
                             href="/area-membri/prodotti"
-                            className="btn-ghost !py-2 !px-3.5 text-xs sm:text-sm items-center justify-center gap-1.5 whitespace-nowrap border-av-green-deep/40 hover:border-av-green-deep/70"
+                            className="btn-ghost w-full !px-3.5 !py-2 text-center text-xs items-center justify-center gap-1.5 sm:w-auto sm:text-sm border-av-green-deep/40 hover:border-av-green-deep/70"
                           >
                             <Package className="h-4 w-4 text-av-green" />
                             Apri prodotto
@@ -664,7 +664,7 @@ export default async function ProfiloPage() {
                             href={receiptUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="btn-ghost !py-2 !px-3.5 text-xs sm:text-sm items-center justify-center gap-1.5 whitespace-nowrap"
+                            className="btn-ghost w-full !px-3.5 !py-2 text-center text-xs items-center justify-center gap-1.5 sm:w-auto sm:text-sm"
                           >
                             <ExternalLink className="h-4 w-4 text-av-green" />
                             Apri ricevuta

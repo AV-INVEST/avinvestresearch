@@ -42,8 +42,8 @@ export default async function EventiPage({
   const resolvedParams = searchParams ? await searchParams : {};
   const checkoutParam = typeof resolvedParams?.checkout === 'string' ? resolvedParams.checkout : null;
 
-  const { upcoming, past } = await listPublicLiveEvents();
-  const hasEvents = upcoming.length > 0 || past.length > 0;
+  const { ongoing, upcoming, past } = await listPublicLiveEvents();
+  const hasEvents = ongoing.length > 0 || upcoming.length > 0 || past.length > 0;
 
   // Biglietti dell'utente autenticato: una sola query per tutti gli eventi.
   // L'esito `succeeded` è verificato lato server sull'email di sessione.
@@ -153,6 +153,62 @@ export default async function EventiPage({
           </ul>
         </section>
 
+        {/* Eventi in corso */}
+        {ongoing.length > 0 ? (
+          <section className="mt-16 sm:mt-20">
+            <h2 className="font-display text-2xl font-semibold text-white sm:text-3xl">Eventi in corso</h2>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-av-muted sm:text-base">
+              La diretta è iniziata. Le vendite sono chiuse: l’accesso è riservato a chi ha già il
+              biglietto.
+            </p>
+
+            <div className="mt-8 grid gap-5 lg:grid-cols-2">
+              {ongoing.map((ev) => {
+                const dur = durationLabel(ev.startsAtIso, ev.endsAtIso);
+                const owned = ownedEventIds.has(ev.id);
+                return (
+                  <article
+                    key={ev.id}
+                    className="flex flex-col rounded-2xl border border-[#C9A961]/40 bg-av-surface/60 p-5 backdrop-blur-xl sm:p-6"
+                  >
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#E4CE96]">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C9A961]/50 bg-[#C9A961]/10 px-2.5 py-0.5 text-[10px] text-[#E4CE96]">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#E4CE96]" aria-hidden="true" />
+                        IN CORSO
+                      </span>
+                      <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                      {formatRomeDateTime(ev.startsAtIso)}
+                      {dur ? <span className="text-av-muted">· {dur}</span> : null}
+                    </div>
+                    <h3 className="mt-3 font-display text-xl font-semibold text-white">{ev.title}</h3>
+                    {ev.description ? (
+                      <p className="mt-2 flex-1 whitespace-pre-line text-sm leading-relaxed text-av-muted">
+                        {ev.description}
+                      </p>
+                    ) : (
+                      <div className="flex-1" />
+                    )}
+                    {owned ? (
+                      <Link
+                        href="/area-membri/biglietti"
+                        className="btn-ghost mt-5 w-full !px-4 !py-2.5 text-sm items-center justify-center gap-2 border-av-green-deep/40 hover:border-av-green-deep/70 sm:w-auto"
+                      >
+                        Vai al biglietto
+                        <ArrowRight className="h-4 w-4" />
+                      </Link>
+                    ) : (
+                      <p className="mt-5 rounded-xl border border-av-line bg-av-bg-2/50 px-3 py-2 text-xs leading-relaxed text-av-muted">
+                        Le vendite per questo evento sono chiuse: l’accesso è riservato a chi ha già
+                        il biglietto.
+                      </p>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
         {/* Prossimi eventi */}
         <section className="mt-16 sm:mt-20">
           <h2 className="font-display text-2xl font-semibold text-white sm:text-3xl">Prossimi eventi</h2>
@@ -196,7 +252,7 @@ export default async function EventiPage({
                 );
               })}
             </div>
-          ) : (
+          ) : ongoing.length > 0 ? null : (
             <div className="mt-8 rounded-2xl border border-dashed border-av-line bg-av-bg-2/40 p-8 text-center">
               <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-[#C9A961]/40 bg-[#C9A961]/10 text-[#E4CE96]">
                 <CalendarClock className="h-6 w-6" aria-hidden="true" />
