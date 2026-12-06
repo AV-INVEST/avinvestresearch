@@ -153,6 +153,21 @@ export default async function EventiPage({
           </ul>
         </section>
 
+        {/* Avviso registrazione e replay */}
+        <div className="mx-auto mt-10 flex max-w-3xl items-start gap-2 rounded-2xl border border-av-line bg-av-bg-2/40 px-4 py-3 text-xs leading-relaxed text-av-muted">
+          <Info className="mt-0.5 h-4 w-4 flex-none text-[#C9A961]" aria-hidden="true" />
+          <p>
+            Alcuni eventi possono essere registrati per rendere disponibile un replay agli acquirenti.
+            In caso di registrazione, immagini e interventi vocali dei partecipanti potrebbero essere
+            inclusi. Le informazioni specifiche saranno comunicate prima dell’inizio della diretta.
+            Consulta la{' '}
+            <Link href="/privacy" className="link-underline text-av-green">
+              Privacy Policy
+            </Link>
+            .
+          </p>
+        </div>
+
         {/* Eventi in corso */}
         {ongoing.length > 0 ? (
           <section className="mt-16 sm:mt-20">

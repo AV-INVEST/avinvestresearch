@@ -173,9 +173,23 @@ export default function PrivacyPage() {
             (email dell&apos;account autenticato ed evento), al fine di garantire
             l&apos;accesso al solo avente diritto. Se per l&apos;evento &egrave;
             previsto un replay, il relativo collegamento (video YouTube
-            &ldquo;Non in elenco&rdquo;) viene mostrato nell&apos;area membri ai
-            soli possessori di un biglietto valido, dopo la conclusione
-            dell&apos;evento.
+            &ldquo;Non in elenco&rdquo;) viene mostrato inizialmente
+            nell&apos;area membri ai soli possessori di un biglietto valido,
+            dopo la conclusione dell&apos;evento. Trattandosi di un video
+            &ldquo;Non in elenco&rdquo;, una volta ottenuto il collegamento
+            questo pu&ograve; essere tecnicamente visualizzato da chiunque ne
+            disponga, anche al di fuori dell&apos;area membri: la
+            pubblicazione &ldquo;Non in elenco&rdquo; non costituisce un
+            controllo di accesso.
+          </li>
+          <li>
+            <strong className="text-white">Registrazione degli Eventi Live Premium</strong>:
+            alcuni eventi possono essere registrati al fine di rendere
+            disponibile un replay. In tal caso la registrazione pu&ograve;
+            contenere immagini, voce, interventi e altri dati personali dei
+            partecipanti visibili o udibili durante la diretta; le
+            informazioni specifiche relative a ciascun evento sono comunicate
+            prima dell&apos;inizio della diretta.
           </li>
           <li>
             <strong className="text-white">Dati degli accessi manuali</strong>:
@@ -280,7 +294,9 @@ export default function PrivacyPage() {
             <br />
             - Gestione delle prenotazioni di call informative ricevute tramite Calendly.
             <br />
-            - Gestione dell&apos;acquisto dei biglietti per gli eventi formativi online (Eventi Live Premium), verifica dello stato del biglietto, erogazione dell&apos;accesso all&apos;evento tramite Google Meet e gestione dell&apos;eventuale rimborso, nonch&eacute; pubblicazione dell&apos;eventuale replay su YouTube e relativa consultazione da parte dei soli possessori di un biglietto valido.
+            - Gestione dell&apos;acquisto dei biglietti per gli eventi formativi online (Eventi Live Premium), verifica dello stato del biglietto, erogazione dell&apos;accesso all&apos;evento tramite Google Meet e gestione dell&apos;eventuale rimborso, nonch&eacute; pubblicazione dell&apos;eventuale replay su YouTube e relativa messa a disposizione iniziale nell&apos;area membri ai possessori di un biglietto valido.
+            <br />
+            - L&apos;erogazione del servizio (vendita del biglietto, accesso all&apos;evento e messa a disposizione dell&apos;eventuale replay agli acquirenti) si fonda sull&apos;esecuzione del contratto con l&apos;acquirente. L&apos;eventuale trattamento ulteriore dei dati personali dei partecipanti che fossero registrati (immagini, voce e interventi) &egrave; distinto da tale erogazione: le informazioni specifiche sono comunicate prima dell&apos;inizio della diretta e, ove il trattamento non sia riconducibile all&apos;esecuzione del servizio o ad altra base giuridica applicabile, lo stesso viene effettuato solo in presenza di un&apos;idonea base giuridica ai sensi dell&apos;art. 6 GDPR, senza che l&apos;acquisto del biglietto sia di per s&eacute; sufficiente ad autorizzare qualsiasi registrazione.
             <br />
             - Abilitazione manuale dell&apos;accesso ai prodotti una tantum da parte dell&apos;amministratore, previa verifica del pagamento oppure a titolo gratuito (omaggio), e relativa registrazione di audit.
             <br />
@@ -350,6 +366,16 @@ export default function PrivacyPage() {
             gestione amministrativa e, successivamente, per i termini
             obbligatori di legge (in particolare per la conservazione delle
             scritture contabili e dei documenti fiscali).
+          </li>
+          <li>
+            <strong className="text-white">Registrazioni degli Eventi Live Premium e replay</strong>:
+            l&apos;eventuale registrazione di un evento e il relativo replay
+            su YouTube sono conservati per il tempo necessario a mettere a
+            disposizione il replay e, comunque, fin quando il video resta
+            pubblicato; la durata non &egrave; predeterminata in un numero
+            fisso di giorni o mesi e non &egrave; prevista una cancellazione
+            automatica. Il Titolare pu&ograve; rimuovere o rendere non
+            disponibile il video in qualsiasi momento.
           </li>
           <li>
             <strong className="text-white">Progressi e preferenze utente</strong>:
@@ -459,10 +485,13 @@ export default function PrivacyPage() {
             <br />
             Ruolo: piattaforma di hosting video utilizzata, ove previsto per
             l&apos;evento, per la pubblicazione del replay degli Eventi Live
-            Premium come video &ldquo;Non in elenco&rdquo;. Il video &egrave;
-            reso accessibile tramite collegamento ai soli possessori di un
-            biglietto valido; il trattamento dei dati connessi alla
-            visualizzazione avviene secondo l&apos;informativa di Google,
+            Premium come video &ldquo;Non in elenco&rdquo;. Il relativo
+            collegamento &egrave; mostrato inizialmente nell&apos;area membri
+            ai soli possessori di un biglietto valido; poich&eacute; un video
+            &ldquo;Non in elenco&rdquo; non &egrave; un video privato, chiunque
+            ne ottenga il collegamento pu&ograve; visualizzarlo. Il trattamento
+            dei dati connessi alla visualizzazione avviene secondo
+            l&apos;informativa di Google,
             disponibile su{' '}
             <a href="https://policies.google.com/privacy?hl=it" target="_blank" rel="noopener noreferrer" className="link-underline">
               policies.google.com/privacy
