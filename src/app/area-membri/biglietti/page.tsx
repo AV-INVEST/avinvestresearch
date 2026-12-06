@@ -166,7 +166,15 @@ export default async function BigliettiPage({
   const resolvedParams = searchParams ? await searchParams : {};
   const checkoutParam = typeof resolvedParams?.checkout === 'string' ? resolvedParams.checkout : null;
 
-  const { upcoming, past, hasAny } = await listMemberLiveEventTickets(session.user.email);
+  const { upcoming, past } = await listMemberLiveEventTickets(session.user.email);
+
+  // Gli eventi di collaudo ("TEST INTERNO") sono visibili solo nel pannello
+  // amministratore: qui ne filtriamo solo la visualizzazione, senza toccare
+  // dati, cronologia acquisti o replay degli eventi reali.
+  const isInternalTest = (ticket: MemberLiveEventTicket) => ticket.eventTitle.startsWith('TEST INTERNO');
+  const visibleUpcoming = upcoming.filter((ticket) => !isInternalTest(ticket));
+  const visiblePast = past.filter((ticket) => !isInternalTest(ticket));
+  const hasAny = visibleUpcoming.length > 0 || visiblePast.length > 0;
 
   return (
     <div className="space-y-6">
@@ -177,7 +185,7 @@ export default async function BigliettiPage({
         </p>
         <h1 className="mt-3 font-display text-2xl font-semibold text-white sm:text-3xl">I miei biglietti</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-av-muted sm:text-base">
-          Qui trovi i biglietti acquistati, lo stato di ciascuno e l’accesso agli eventi su Google Meet.
+          Qui trovi i biglietti acquistati, lo stato di ciascuno, l’accesso agli eventi su Google Meet e i replay YouTube degli eventi conclusi.
         </p>
       </div>
 
@@ -211,9 +219,9 @@ export default async function BigliettiPage({
         <>
           <section>
             <h2 className="font-display text-lg font-semibold text-white sm:text-xl">Prossimi eventi</h2>
-            {upcoming.length > 0 ? (
+            {visibleUpcoming.length > 0 ? (
               <ul className="mt-4 space-y-4">
-                {upcoming.map((t) => (
+                {visibleUpcoming.map((t) => (
                   <TicketCard key={t.id} ticket={t} />
                 ))}
               </ul>
@@ -224,11 +232,11 @@ export default async function BigliettiPage({
             )}
           </section>
 
-          {past.length > 0 ? (
+          {visiblePast.length > 0 ? (
             <section>
               <h2 className="font-display text-lg font-semibold text-white sm:text-xl">Eventi passati</h2>
               <ul className="mt-4 space-y-4">
-                {past.map((t) => (
+                {visiblePast.map((t) => (
                   <TicketCard key={t.id} ticket={t} />
                 ))}
               </ul>

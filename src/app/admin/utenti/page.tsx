@@ -225,7 +225,8 @@ export default async function AdminUtentiPage({
       <p className="text-xs text-av-muted">
         Visualizzati {visible.length} di {all.length} utenti. Classificazione
         basata su acquisti (anche rimborsati), abbonamenti (anche cessati),
-        pagamenti verificati manualmente e accessi omaggio.
+        pagamenti verificati manualmente, biglietti degli Eventi Live Premium e
+        accessi omaggio.
       </p>
     </div>
   );

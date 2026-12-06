@@ -36,8 +36,10 @@ function toEmailSet(rows: Array<{ userEmail: string }>): Set<string> {
 
 /**
  * Elenco utenti registrati (tabella User) con classificazione cliente in sola lettura.
- * Cliente = acquisto reale (Purchase succeeded/refunded), abbonamento non INCOMPLETE
- * oppure accesso manuale con pagamento verificato (ManualGrant PAID_VERIFIED, es. bonifico).
+ * Cliente = acquisto reale (Purchase succeeded/refunded), abbonamento non INCOMPLETE,
+ * accesso manuale con pagamento verificato (ManualGrant PAID_VERIFIED, es. bonifico)
+ * oppure biglietto Eventi Live Premium acquistato (LiveEventTicket succeeded/refunded,
+ * con importo pagato > 0).
  * Gli accessi omaggio (COMPLIMENTARY attivi) non sono considerati pagamenti.
  */
 export async function listAdminUsers(): Promise<AdminUsersResult> {
@@ -45,7 +47,7 @@ export async function listAdminUsers(): Promise<AdminUsersResult> {
   if (!guard.ok) return { ok: false, error: guard.error, users: [] };
 
   try {
-    const [users, paidPurchases, subscriptions, paidGrants, gifts] = await Promise.all([
+    const [users, paidPurchases, subscriptions, paidGrants, gifts, liveEventTickets] = await Promise.all([
       prisma.user.findMany({
         select: { email: true, name: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
@@ -71,12 +73,18 @@ export async function listAdminUsers(): Promise<AdminUsersResult> {
         select: { userEmail: true },
         distinct: ['userEmail'],
       }),
+      prisma.liveEventTicket.findMany({
+        where: { status: { in: ['succeeded', 'refunded'] }, amountTotal: { gt: 0 } },
+        select: { userEmail: true },
+        distinct: ['userEmail'],
+      }),
     ]);
 
     const purchaseEmails = toEmailSet(paidPurchases);
     const subscriptionEmails = toEmailSet(subscriptions);
     const paidGrantEmails = toEmailSet(paidGrants);
     const giftEmails = toEmailSet(gifts);
+    const liveEventEmails = toEmailSet(liveEventTickets);
 
     const rows: AdminUserRow[] = users.map((user) => {
       const email = normalizeEmail(user.email) ?? user.email;
@@ -84,12 +92,14 @@ export async function listAdminUsers(): Promise<AdminUsersResult> {
       const hasSubscription = subscriptionEmails.has(email);
       const hasPaidGrant = paidGrantEmails.has(email);
       const hasGift = giftEmails.has(email);
-      const paid = hasPaidPurchase || hasSubscription || hasPaidGrant;
+      const hasLiveEventTicket = liveEventEmails.has(email);
+      const paid = hasPaidPurchase || hasSubscription || hasPaidGrant || hasLiveEventTicket;
 
       const evidence: string[] = [];
       if (hasPaidPurchase) evidence.push('Acquisto');
       if (hasSubscription) evidence.push('Abbonamento');
       if (hasPaidGrant) evidence.push('Pagamento verificato');
+      if (hasLiveEventTicket) evidence.push('Evento Live');
       if (hasGift) evidence.push('Omaggio');
 
       return {
