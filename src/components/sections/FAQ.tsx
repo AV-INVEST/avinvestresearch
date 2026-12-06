@@ -167,7 +167,12 @@ const faqsByCategory: Record<CategoryKey, FAQItem[]> = {
     {
       question: 'Cosa succede se non posso partecipare o se l’evento viene rinviato?',
       answer:
-        "Il biglietto è personale e non trasferibile. Gli incontri si svolgono esclusivamente in diretta su Google Meet: non è prevista alcuna registrazione né un replay successivo. In caso di annullamento o rinvio dell’evento da parte nostra, ti informeremo tramite i recapiti associati al tuo account. In caso di annullamento di un evento non ancora erogato hai diritto al rimborso del prezzo del biglietto, salvo diverso accordo; in caso di rinvio puoi scegliere se partecipare alla nuova data oppure richiedere il rimborso se non puoi partecipare. Per rimborsi, recesso e condizioni complete consulta i Termini e condizioni.",
+        "Il biglietto è personale e non trasferibile. Gli incontri si svolgono in diretta su Google Meet; per alcuni eventi può essere prevista una registrazione con replay, che quando disponibile è incluso nel biglietto e mostrato nell’area membri. La disponibilità del replay non è garantita per ogni evento. In caso di annullamento o rinvio dell’evento da parte nostra, ti informeremo tramite i recapiti associati al tuo account. In caso di annullamento di un evento non ancora erogato hai diritto al rimborso del prezzo del biglietto, salvo diverso accordo; in caso di rinvio puoi scegliere se partecipare alla nuova data oppure richiedere il rimborso se non puoi partecipare. Per rimborsi, recesso e condizioni complete consulta i Termini e condizioni.",
+    },
+    {
+      question: 'È previsto un replay dell’evento?',
+      answer:
+        "Per alcuni eventi può essere prevista una registrazione con replay. Quando disponibile, il replay è incluso nel biglietto dell’evento e viene pubblicato come video YouTube «Non in elenco», visibile nell’area membri alla voce «I miei biglietti» ai soli possessori di un biglietto valido, dopo la conclusione dell’evento. La disponibilità del replay non è garantita per ogni evento. Il video è ospitato su YouTube e chi riceve il collegamento può tecnicamente condividerlo: i partecipanti vengono informati in anticipo dell’eventuale registrazione e di come saranno trattati immagini, voci e dati personali.",
     },
   ],
   romanzo: [

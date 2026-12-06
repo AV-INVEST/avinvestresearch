@@ -103,10 +103,14 @@ export default function DisclaimerPage() {
           finanziaria personalizzata, non forniscono segnali operativi,
           raccomandazioni d&apos;investimento o promesse di risultati e non
           sostituiscono la valutazione autonoma dell&apos;utente. Gli incontri
-          si svolgono esclusivamente in diretta e non &egrave; prevista alcuna
-          registrazione n&eacute; replay; i materiali condivisi durante la
-          sessione, ove presenti, sono forniti per uso personale e non
-          trasferibile e non possono essere copiati, distribuiti o pubblicati.
+          si svolgono in diretta su Google Meet; per alcuni eventi pu&ograve;
+          essere prevista una registrazione con replay, ospitato su YouTube come
+          video &ldquo;Non in elenco&rdquo; e reso disponibile, quando presente,
+          nell&apos;area membri ai soli possessori di un biglietto valido. La
+          disponibilit&agrave; del replay non &egrave; garantita per ogni evento.
+          I materiali condivisi durante la sessione, ove presenti, sono forniti
+          per uso personale e non trasferibile e non possono essere copiati,
+          distribuiti o pubblicati.
         </p>
       </section>
 

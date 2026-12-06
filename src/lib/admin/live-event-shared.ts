@@ -53,6 +53,8 @@ export interface LiveEventAdminRow {
   startsAtLocalInput: string;
   durationMin: number;
   meetUrl: string | null;
+  /** Replay YouTube "Non in elenco" dell'evento (facoltativo, per singolo evento). */
+  replayUrl: string | null;
   /** Biglietti venduti (status succeeded). */
   ticketsSold: number;
   /** Totale biglietti associati, qualsiasi stato (incl. pending/failed/refunded). */

@@ -10,6 +10,7 @@ import {
   Clock,
   Info,
   LifeBuoy,
+  PlayCircle,
   RotateCcw,
   Ticket,
   Video,
@@ -62,9 +63,24 @@ function StatusBadge({ status }: { status: MemberLiveEventTicket['status'] }) {
 }
 
 function TicketActions({ ticket }: { ticket: MemberLiveEventTicket }) {
-  // Evento concluso: nessun pulsante Meet e nessuna indicazione di accesso
-  // futuro (il link non è più disponibile).
+  // Evento concluso: se è disponibile un replay lo mostriamo (solo possessori di
+  // un biglietto valido, verificato lato server); altrimenti nessun pulsante.
   if (ticket.hasEnded) {
+    if (ticket.replayUrl) {
+      return (
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <a
+            href={ticket.replayUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="btn-rc-primary shadow-glow-gold-sm w-full items-center justify-center gap-2 sm:w-auto"
+          >
+            <PlayCircle className="h-4 w-4" aria-hidden="true" />
+            Guarda il replay
+          </a>
+        </div>
+      );
+    }
     return (
       <div className="mt-4 flex items-start gap-2 rounded-xl border border-av-line bg-av-bg-2/60 px-3 py-2.5 text-xs leading-relaxed text-av-muted">
         <CalendarClock className="mt-0.5 h-4 w-4 flex-none text-av-muted" aria-hidden="true" />

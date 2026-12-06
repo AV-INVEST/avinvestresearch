@@ -63,6 +63,7 @@ interface EventFieldsDefaults {
   startsAtLocalInput?: string;
   durationMin?: number;
   meetUrl?: string;
+  replayUrl?: string;
 }
 
 /** Campi evento condivisi tra il form di creazione e il form di modifica. */
@@ -116,6 +117,22 @@ function EventFields({ defaults }: { defaults?: EventFieldsDefaults }) {
           placeholder="https://meet.google.com/..."
           className={FIELD_CLASS}
         />
+      </label>
+
+      <label className="block sm:col-span-2">
+        <span className={LABEL_CLASS}>Replay YouTube (non in elenco)</span>
+        <input
+          name="replayUrl"
+          type="url"
+          defaultValue={defaults?.replayUrl ?? ''}
+          placeholder="https://www.youtube.com/watch?v=..."
+          className={FIELD_CLASS}
+        />
+        <span className="mt-1.5 block text-[11px] leading-relaxed text-av-muted/80">
+          Facoltativo. Incolla il link del video YouTube (Non in elenco) dell&apos;evento, anche
+          dopo la conclusione. Mostrato nell&apos;area membri ai soli possessori di un biglietto
+          valido. Lascia vuoto per rimuoverlo.
+        </span>
       </label>
 
       <label className="block sm:col-span-2">
@@ -259,6 +276,12 @@ export default function EventiManager({ initial }: Props) {
                   </>
                 )}
               </span>
+              {event.replayUrl ? (
+                <span className="inline-flex items-center gap-1">
+                  <CheckCircle2 className="h-3 w-3 text-av-green" aria-hidden="true" />
+                  Replay configurato
+                </span>
+              ) : null}
               <span className="text-av-muted/70">slug: {event.slug}</span>
             </div>
           </div>
@@ -359,6 +382,7 @@ export default function EventiManager({ initial }: Props) {
                 startsAtLocalInput: event.startsAtLocalInput,
                 durationMin: event.durationMin,
                 meetUrl: event.meetUrl ?? '',
+                replayUrl: event.replayUrl ?? '',
               }}
             />
             <div className="flex flex-wrap items-center gap-3 sm:col-span-2">

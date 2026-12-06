@@ -994,6 +994,22 @@ export default function TerminiPage() {
           presta ogni ragionevole assistenza.
         </p>
         <p className="mt-2">
+          <strong className="text-white">Registrazione e replay.</strong> Per
+          alcuni eventi pu&ograve; essere prevista una registrazione
+          dell&apos;incontro e la pubblicazione di un replay. Quando disponibile,
+          il replay &egrave; incluso nel biglietto dell&apos;evento e viene
+          ospitato su YouTube come video &ldquo;Non in elenco&rdquo;; il
+          collegamento &egrave; reso disponibile nell&apos;area membri ai soli
+          possessori di un biglietto valido, dopo la conclusione dell&apos;evento.
+          La disponibilit&agrave; del replay non &egrave; garantita per ogni
+          evento. Trattandosi di un video ospitato su YouTube, chi ne riceve il
+          collegamento pu&ograve; tecnicamente condividerlo: il Titolare non
+          garantisce la riservatezza assoluta del contenuto registrato. I
+          partecipanti sono informati in anticipo dell&apos;eventuale
+          registrazione e delle modalit&agrave; di trattamento di immagini, voce
+          e dati personali.
+        </p>
+        <p className="mt-2">
           <strong className="text-white">Cancellazioni, rinvii e variazioni.</strong>{' '}
           Il Titolare pu&ograve; annullare o rinviare un evento per ragioni
           organizzative, tecniche o di forza maggiore. In caso di annullamento
@@ -1029,7 +1045,10 @@ export default function TerminiPage() {
           Meet; l&apos;utente partecipa su base volontaria, potendo gestire
           l&apos;uso di videocamera e microfono tramite le impostazioni di Google
           Meet e limitandosi, ove preferisca, alla sola modalit&agrave; di
-          ascolto.
+          ascolto. Se l&apos;evento viene registrato, immagini e voce dei
+          partecipanti possono essere incluse nella registrazione e nel relativo
+          replay; i partecipanti sono informati in anticipo dell&apos;eventuale
+          registrazione.
         </p>
       </section>
 

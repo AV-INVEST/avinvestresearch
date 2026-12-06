@@ -32,6 +32,11 @@ export interface MemberLiveEventTicket {
   meetUrl: string | null;
   /** true quando l'evento è già concluso (nessun accesso Meet). */
   hasEnded: boolean;
+  /**
+   * Replay YouTube dell'evento, valorizzato SOLO a evento concluso, per
+   * biglietti validi (succeeded, non rimborsati) ed eventi non CANCELLED.
+   */
+  replayUrl: string | null;
 }
 
 export interface MemberLiveEventsSummary {
@@ -70,6 +75,7 @@ export async function listMemberLiveEventTickets(
             endsAt: true,
             status: true,
             meetUrl: true,
+            replayUrl: true,
           },
         },
       },
@@ -102,6 +108,10 @@ export async function listMemberLiveEventTickets(
 
         const meetWindowStartMs = startMs - LIVE_EVENT_MEET_ACCESS_LEAD_MINUTES * 60_000;
         const meetAvailable = valid && nowMs >= meetWindowStartMs && nowMs <= endMs;
+        const hasEnded = nowMs > endMs;
+        // Il replay è esposto solo a evento concluso, per biglietti validi
+        // (succeeded, non rimborsati) ed eventi non annullati.
+        const replayAvailable = valid && hasEnded && Boolean(ev.replayUrl);
 
         return {
           id: row.id,
@@ -117,7 +127,8 @@ export async function listMemberLiveEventTickets(
           currency: row.currency,
           meetAvailableFromIso: valid ? new Date(meetWindowStartMs).toISOString() : null,
           meetUrl: meetAvailable ? ev.meetUrl ?? null : null,
-          hasEnded: nowMs > endMs,
+          hasEnded,
+          replayUrl: replayAvailable ? ev.replayUrl ?? null : null,
         };
       });
 

@@ -45,6 +45,41 @@ function parseOptionalUrl(raw: string): { ok: boolean; value: string | null } {
   }
 }
 
+const YOUTUBE_HOST = /(^|\.)youtube\.com$/i;
+const YOUTU_BE_HOST = /(^|\.)youtu\.be$/i;
+const YOUTUBE_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+
+/** Estrae l'id del video da un URL YouTube; null se non è un video YouTube valido. */
+function youTubeVideoId(url: URL): string | null {
+  if (YOUTU_BE_HOST.test(url.hostname)) {
+    const id = url.pathname.split('/').filter(Boolean)[0];
+    return id && YOUTUBE_VIDEO_ID.test(id) ? id : null;
+  }
+  if (!YOUTUBE_HOST.test(url.hostname)) return null;
+  const v = url.searchParams.get('v');
+  if (v && YOUTUBE_VIDEO_ID.test(v)) return v;
+  const [kind, id] = url.pathname.split('/').filter(Boolean);
+  if (id && ['embed', 'live', 'shorts', 'v'].includes(kind) && YOUTUBE_VIDEO_ID.test(id)) {
+    return id;
+  }
+  return null;
+}
+
+/** Valida un link YouTube (video): accetta solo URL http/https di video validi. */
+function parseOptionalYouTubeUrl(raw: string): { ok: boolean; value: string | null } {
+  const value = raw.trim();
+  if (!value) return { ok: true, value: null };
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return { ok: false, value: null };
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return { ok: false, value: null };
+  if (!youTubeVideoId(url)) return { ok: false, value: null };
+  return { ok: true, value: url.toString() };
+}
+
 function parseDurationMin(raw: FormDataEntryValue | null): number | null {
   const text = typeof raw === 'string' ? raw.trim() : '';
   if (!text) return LIVE_EVENT_DEFAULT_DURATION_MIN;
@@ -72,6 +107,7 @@ type LiveEventWithCount = {
   startsAt: Date;
   endsAt: Date | null;
   meetUrl: string | null;
+  replayUrl: string | null;
   publishedAt: Date | null;
   /** Totale biglietti associati, qualsiasi stato. */
   _count: { tickets: number };
@@ -88,6 +124,7 @@ function toRow(event: LiveEventWithCount, ticketsSold: number): LiveEventAdminRo
     startsAtLocalInput: utcToRomeLocalInput(event.startsAt),
     durationMin: durationFromDates(event.startsAt, event.endsAt),
     meetUrl: event.meetUrl,
+    replayUrl: event.replayUrl,
     ticketsSold,
     ticketsTotal: event._count.tickets,
     publishedAtIso: event.publishedAt ? event.publishedAt.toISOString() : null,
@@ -134,6 +171,7 @@ interface ParsedLiveEventFields {
   startsAt: Date;
   endsAt: Date;
   meetUrl: string | null;
+  replayUrl: string | null;
 }
 
 function parseLiveEventFields(
@@ -158,6 +196,14 @@ function parseLiveEventFields(
   const meet = parseOptionalUrl(String(formData.get('meetUrl') ?? ''));
   if (!meet.ok) return { ok: false, error: 'Link Google Meet non valido (usa un URL http/https).' };
 
+  const replay = parseOptionalYouTubeUrl(String(formData.get('replayUrl') ?? ''));
+  if (!replay.ok) {
+    return {
+      ok: false,
+      error: 'Link replay non valido: incolla un URL video YouTube (youtube.com o youtu.be).',
+    };
+  }
+
   return {
     ok: true,
     fields: {
@@ -166,6 +212,7 @@ function parseLiveEventFields(
       startsAt,
       endsAt: new Date(startsAt.getTime() + durationMin * 60000),
       meetUrl: meet.value,
+      replayUrl: replay.value,
     },
   };
 }
@@ -188,6 +235,7 @@ export async function createLiveEventAdmin(formData: FormData): Promise<LiveEven
         startsAt: parsed.fields.startsAt,
         endsAt: parsed.fields.endsAt,
         meetUrl: parsed.fields.meetUrl,
+        replayUrl: parsed.fields.replayUrl,
         status: 'DRAFT',
       },
       select: { id: true },
@@ -226,6 +274,7 @@ export async function saveLiveEventAdmin(
         startsAt: parsed.fields.startsAt,
         endsAt: parsed.fields.endsAt,
         meetUrl: parsed.fields.meetUrl,
+        replayUrl: parsed.fields.replayUrl,
       },
       select: { id: true },
     });

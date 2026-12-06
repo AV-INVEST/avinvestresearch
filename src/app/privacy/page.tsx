@@ -80,8 +80,9 @@ export default function PrivacyPage() {
             Acquisto di biglietti per gli eventi formativi online in diretta
             (Eventi Live Premium), con acquisto a tantum per singolo evento e
             gestione dello stato del biglietto (valido, in attesa, non
-            completato, rimborsato) e dell&apos;accesso all&apos;evento tramite
-            Google Meet.
+            completato, rimborsato), dell&apos;accesso all&apos;evento tramite
+            Google Meet e, ove previsto per l&apos;evento, del replay ospitato su
+            YouTube come video &ldquo;Non in elenco&rdquo;.
           </li>
           <li>
             Abilitazione manuale dell&apos;accesso ai prodotti una tantum
@@ -170,7 +171,11 @@ export default function PrivacyPage() {
             dell&apos;eventuale rimborso. L&apos;associazione tra biglietto ed
             evento &egrave; effettuata tramite dati verificati lato server
             (email dell&apos;account autenticato ed evento), al fine di garantire
-            l&apos;accesso al solo avente diritto.
+            l&apos;accesso al solo avente diritto. Se per l&apos;evento &egrave;
+            previsto un replay, il relativo collegamento (video YouTube
+            &ldquo;Non in elenco&rdquo;) viene mostrato nell&apos;area membri ai
+            soli possessori di un biglietto valido, dopo la conclusione
+            dell&apos;evento.
           </li>
           <li>
             <strong className="text-white">Dati degli accessi manuali</strong>:
@@ -275,7 +280,7 @@ export default function PrivacyPage() {
             <br />
             - Gestione delle prenotazioni di call informative ricevute tramite Calendly.
             <br />
-            - Gestione dell&apos;acquisto dei biglietti per gli eventi formativi online (Eventi Live Premium), verifica dello stato del biglietto, erogazione dell&apos;accesso all&apos;evento tramite Google Meet e gestione dell&apos;eventuale rimborso.
+            - Gestione dell&apos;acquisto dei biglietti per gli eventi formativi online (Eventi Live Premium), verifica dello stato del biglietto, erogazione dell&apos;accesso all&apos;evento tramite Google Meet e gestione dell&apos;eventuale rimborso, nonch&eacute; pubblicazione dell&apos;eventuale replay su YouTube e relativa consultazione da parte dei soli possessori di un biglietto valido.
             <br />
             - Abilitazione manuale dell&apos;accesso ai prodotti una tantum da parte dell&apos;amministratore, previa verifica del pagamento oppure a titolo gratuito (omaggio), e relativa registrazione di audit.
             <br />
@@ -441,6 +446,24 @@ export default function PrivacyPage() {
             possono essere trattati dati audio, video e di partecipazione dei
             partecipanti secondo le impostazioni di Google Meet e
             l&apos;informativa di Google, disponibile su{' '}
+            <a href="https://policies.google.com/privacy?hl=it" target="_blank" rel="noopener noreferrer" className="link-underline">
+              policies.google.com/privacy
+            </a>.
+            <br />
+            Trasferimenti internazionali, se applicabili, sono disciplinati
+            secondo le garanzie previste dalla normativa e adottate dal
+            fornitore.
+          </li>
+          <li>
+            <strong className="text-white">YouTube</strong>
+            <br />
+            Ruolo: piattaforma di hosting video utilizzata, ove previsto per
+            l&apos;evento, per la pubblicazione del replay degli Eventi Live
+            Premium come video &ldquo;Non in elenco&rdquo;. Il video &egrave;
+            reso accessibile tramite collegamento ai soli possessori di un
+            biglietto valido; il trattamento dei dati connessi alla
+            visualizzazione avviene secondo l&apos;informativa di Google,
+            disponibile su{' '}
             <a href="https://policies.google.com/privacy?hl=it" target="_blank" rel="noopener noreferrer" className="link-underline">
               policies.google.com/privacy
             </a>.
