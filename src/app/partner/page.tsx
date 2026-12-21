@@ -271,19 +271,13 @@ export default async function PartnerPage() {
                     </li>
                   ))}
                 </ul>
-                <div className="mt-5 flex flex-wrap gap-2">
+                <div className="mt-5 flex justify-center">
                   <Link
                     href="/partner/termini"
                     className="btn-ghost justify-center gap-2 text-sm"
                   >
                     <FileText className="h-4 w-4 text-av-green" aria-hidden="true" />
-                    Regolamento
-                  </Link>
-                  <Link href="/privacy" className="btn-ghost justify-center text-sm">
-                    Privacy
-                  </Link>
-                  <Link href="/#faq" className="btn-ghost justify-center text-sm">
-                    FAQ
+                    Regolamento Partner
                   </Link>
                 </div>
               </div>

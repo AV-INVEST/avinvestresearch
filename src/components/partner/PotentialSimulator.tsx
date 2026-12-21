@@ -48,7 +48,6 @@ export default function PotentialSimulator() {
   const remainingCents = Math.max(0, PARTNER_PAYOUT_THRESHOLD_CENTS - commissionCents);
 
   const results = [
-    { label: 'Volume ipotetico', value: formatEuroCents(volumeCents), highlight: false },
     {
       label: `Compensi stimati (${PARTNER_COMMISSION_PERCENT}%)`,
       value: formatEuroCents(commissionCents),
@@ -104,15 +103,15 @@ export default function PotentialSimulator() {
           </div>
         </div>
 
-        {/* Risultati */}
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {/* Risultati: due colonne simmetriche anche su mobile */}
+        <div className="mt-4 grid grid-cols-2 gap-3">
           {results.map(({ label, value, highlight }) => (
             <div
               key={label}
               className={
                 highlight
-                  ? 'rounded-xl border border-av-green-deep/60 bg-av-green/10 px-4 py-3'
-                  : 'rounded-xl border border-av-line bg-av-bg-2/50 px-4 py-3'
+                  ? 'flex h-full flex-col items-center justify-center rounded-xl border border-av-green-deep/60 bg-av-green/10 px-3 py-3 text-center'
+                  : 'flex h-full flex-col items-center justify-center rounded-xl border border-av-line bg-av-bg-2/50 px-3 py-3 text-center'
               }
             >
               <p className="text-[11px] font-medium uppercase tracking-wider text-av-muted">
@@ -121,8 +120,8 @@ export default function PotentialSimulator() {
               <p
                 className={
                   highlight
-                    ? 'mt-1 font-display text-2xl font-semibold tabular-nums break-words text-av-green'
-                    : 'mt-1 font-display text-2xl font-semibold tabular-nums break-words text-white'
+                    ? 'mt-1 font-display text-xl font-semibold tabular-nums break-words text-av-green sm:text-2xl'
+                    : 'mt-1 font-display text-xl font-semibold tabular-nums break-words text-white sm:text-2xl'
                 }
               >
                 {value}
@@ -132,7 +131,7 @@ export default function PotentialSimulator() {
         </div>
 
         {/* Barra di avanzamento con soglia minima e assenza di tetto massimo */}
-        <div className="mt-6">
+        <div className="mt-5">
           <div className="flex items-center justify-between gap-3 text-[11px] font-medium uppercase tracking-wider text-av-muted">
             <span>Soglia payout</span>
             <span className="flex items-center gap-1 text-av-green">
@@ -166,7 +165,7 @@ export default function PotentialSimulator() {
         </div>
 
         {/* Stato rispetto alla soglia: testo dinamico e breve */}
-        <p className="mt-3 text-center text-sm" aria-live="polite">
+        <p className="mt-2 text-center text-sm" aria-live="polite">
           {thresholdReached ? (
             <span className="font-medium text-av-green">Puoi richiedere il payout</span>
           ) : (
@@ -195,16 +194,16 @@ export default function PotentialSimulator() {
         {/* Note essenziali */}
         <div
           id={NOTE_ID}
-          className="mt-5 space-y-2 rounded-xl border border-av-line bg-av-bg-2/50 px-4 py-3 text-xs leading-relaxed text-av-muted"
+          className="mt-4 space-y-2 rounded-xl border border-av-line bg-av-bg-2/50 px-4 py-3 text-xs leading-relaxed text-av-muted"
         >
           <p className="flex items-start gap-2">
             <Info className="mt-0.5 h-3.5 w-3.5 flex-none text-av-green" aria-hidden="true" />
-            <span>
-              Il limite dello slider ({MAX_VOLUME_EUR.toLocaleString('it-IT')} €) riguarda solo
-              questa simulazione: il programma non prevede un tetto massimo ai compensi.
-            </span>
+            <span>Il tuo potenziale non si ferma a {MAX_VOLUME_EUR.toLocaleString('it-IT')} € di vendite.</span>
           </p>
-          <p>Simulazione matematica, non promessa di guadagno. I punti sono solo informativi.</p>
+          <p>
+            Simulazione matematica, non promessa di guadagno. I punti sono solo informativi. I
+            compensi non prevedono un tetto massimo.
+          </p>
         </div>
       </GlassCard>
     </section>
