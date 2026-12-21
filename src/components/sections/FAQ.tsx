@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Accordion, { type FAQItem } from '@/components/ui/Accordion';
 
 type CategoryKey =
@@ -243,6 +243,11 @@ const faqsByCategory: Record<CategoryKey, FAQItem[]> = {
   ],
 };
 
+const hashToCategory: Record<string, CategoryKey> = {
+  '#faq': 'generali',
+  '#faq-partner': 'partner',
+};
+
 export default function FAQ() {
   const [active, setActive] = useState<CategoryKey>('generali');
 
@@ -250,6 +255,18 @@ export default function FAQ() {
     () => faqsByCategory[active] ?? [],
     [active],
   );
+
+  useEffect(() => {
+    const applyHash = () => {
+      const category = hashToCategory[window.location.hash.toLowerCase()];
+      if (!category) return;
+      setActive(category);
+      document.getElementById('faq')?.scrollIntoView({ block: 'start' });
+    };
+    applyHash();
+    window.addEventListener('hashchange', applyHash);
+    return () => window.removeEventListener('hashchange', applyHash);
+  }, []);
 
   return (
     <section id="faq" className="relative py-14 sm:py-32 scroll-mt-28" aria-labelledby="faq-heading">

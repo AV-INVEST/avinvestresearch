@@ -165,7 +165,7 @@ export default async function PartnerPage() {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
             <Link
-              href="/#faq"
+              href="/#faq-partner"
               className="btn-ghost w-full justify-center gap-2 text-sm sm:w-auto"
             >
               <FileText className="h-4 w-4 text-av-green" aria-hidden="true" />
@@ -306,7 +306,10 @@ export default async function PartnerPage() {
                 {cta.label}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-              <Link href="/#faq" className="btn-ghost w-full justify-center gap-2 text-sm sm:w-auto">
+              <Link
+                href="/#faq-partner"
+                className="btn-ghost w-full justify-center gap-2 text-sm sm:w-auto"
+              >
                 FAQ Partner
               </Link>
             </div>
