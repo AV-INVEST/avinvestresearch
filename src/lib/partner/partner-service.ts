@@ -5,12 +5,11 @@ import { auth } from '@/auth';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 import { normalizeEmail } from '@/lib/stripe/normalize';
 import { siteConfig } from '@/config/siteConfig';
-import { getPartnerProgramStatus } from '@/lib/partner/program';
+import { getPartnerProgramStatus, isPartnerSignupOpen } from '@/lib/partner/program';
 import {
   PARTNER_REGOLAMENTO_VERSION,
   PARTNER_PAYOUT_CONDITIONS_VERSION,
   PARTNER_PAYOUT_THRESHOLD_CENTS,
-  isPartnerSignupEnabled,
   maskSecret,
   safePartnerErrorMessage,
   type PartnerActionResult,
@@ -150,7 +149,7 @@ function computePayoutEligibility(
 /** Vista completa dell'Area Partner per l'utente autenticato. */
 export async function getMyPartnerView(): Promise<PartnerDashboardView> {
   const programStatus = await getPartnerProgramStatus();
-  const canApply = isPartnerSignupEnabled(programStatus);
+  const canApply = await isPartnerSignupOpen();
   const empty: PartnerDashboardView = {
     hasProfile: false,
     self: null,
@@ -169,11 +168,25 @@ export async function getMyPartnerView(): Promise<PartnerDashboardView> {
   try {
     const profile = await prisma.partnerProfile.findUnique({ where: { userEmail: email } });
     if (!profile) return empty;
-    const { stats, commissionHistory, payoutHistory } = await loadPartnerStatsBundle(profile.id);
+    let stats = EMPTY_PARTNER_STATS;
+    let commissionHistory: PartnerDashboardView['commissionHistory'] = [];
+    let payoutHistory: PartnerDashboardView['payoutHistory'] = [];
+    let statsUnavailable = false;
+    try {
+      const bundle = await loadPartnerStatsBundle(profile.id);
+      stats = bundle.stats;
+      commissionHistory = bundle.commissionHistory;
+      payoutHistory = bundle.payoutHistory;
+    } catch (err) {
+      console.error('[partner:area] caricamento contabilità non riuscito', err);
+      statsUnavailable = true;
+    }
     const hasActivePayout = payoutHistory.some(
       (p) => p.status === 'REQUESTED' || p.status === 'PROCESSING',
     );
-    const eligibility = computePayoutEligibility(profile, stats, hasActivePayout);
+    const eligibility = statsUnavailable
+      ? { canRequestPayout: false, payoutBlockReason: 'Dati contabili temporaneamente non disponibili.' }
+      : computePayoutEligibility(profile, stats, hasActivePayout);
     return {
       hasProfile: true,
       self: toSelfView(profile),
@@ -184,6 +197,7 @@ export async function getMyPartnerView(): Promise<PartnerDashboardView> {
       programStatus,
       canRequestPayout: eligibility.canRequestPayout,
       payoutBlockReason: eligibility.payoutBlockReason,
+      statsUnavailable,
     };
   } catch {
     return empty;
@@ -209,8 +223,7 @@ export async function requestPartnerPayout(input: {
     const profile = await prisma.partnerProfile.findUnique({ where: { userEmail: email } });
     if (!profile) return { ok: false, error: 'Nessun profilo Partner associato.' };
 
-    const programStatus = await getPartnerProgramStatus();
-    if (!isPartnerSignupEnabled(programStatus)) {
+    if (!(await isPartnerSignupOpen())) {
       return { ok: false, error: 'Il Programma Partner non è attivo.' };
     }
     if (profile.status !== 'ATTIVO') {
@@ -225,6 +238,41 @@ export async function requestPartnerPayout(input: {
 
     const result = await prisma.$transaction(async (tx): Promise<PartnerActionResult> => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${'partner_payout'}), hashtext(${profile.id}))::text AS lock_acquired`;
+
+      // Rilettura dello stato DENTRO la transazione, dopo il lock: evita che
+      // modifiche concorrenti (banca, sospensione) siano ignorate.
+      const current = await tx.partnerProfile.findUnique({
+        where: { id: profile.id },
+        select: {
+          status: true,
+          fiscalVerifiedAt: true,
+          iban: true,
+          accountHolderName: true,
+          address: true,
+          city: true,
+          province: true,
+          postalCode: true,
+          country: true,
+          fiscalCode: true,
+          vatNumber: true,
+        },
+      });
+      if (!current) return { ok: false, error: 'Nessun profilo Partner associato.' };
+      if (current.status !== 'ATTIVO') {
+        return { ok: false, error: 'Il profilo Partner non è attivo.' };
+      }
+      if (!current.fiscalVerifiedAt) {
+        return { ok: false, error: 'Identità fiscale non ancora verificata.' };
+      }
+      if (!current.iban || !current.accountHolderName) {
+        return { ok: false, error: 'Dati bancari incompleti (IBAN e intestatario).' };
+      }
+      const addressComplete =
+        Boolean(current.address && current.city && current.province && current.postalCode && current.country) &&
+        Boolean(current.fiscalCode || current.vatNumber);
+      if (!addressComplete) {
+        return { ok: false, error: 'Completa i dati anagrafici e fiscali del profilo prima della liquidazione.' };
+      }
 
       const active = await tx.partnerPayout.findFirst({
         where: { partnerId: profile.id, status: { in: ['REQUESTED', 'PROCESSING'] } },
@@ -249,8 +297,8 @@ export async function requestPartnerPayout(input: {
           amountCents,
           currency: 'EUR',
           status: 'REQUESTED',
-          ibanSnapshot: profile.iban,
-          accountHolderSnapshot: profile.accountHolderName,
+          ibanSnapshot: current.iban,
+          accountHolderSnapshot: current.accountHolderName,
           note: `Condizioni di liquidazione accettate (${PARTNER_PAYOUT_CONDITIONS_VERSION}).`,
         },
         select: { id: true },
@@ -287,8 +335,7 @@ export async function submitPartnerApplication(
   if (!email) return { ok: false, error: 'Autenticazione richiesta.' };
   if (!isDatabaseConfigured()) return { ok: false, error: 'Database non configurato.' };
 
-  const programStatus = await getPartnerProgramStatus();
-  if (!isPartnerSignupEnabled(programStatus)) {
+  if (!(await isPartnerSignupOpen())) {
     return {
       ok: false,
       error: 'Le iscrizioni al Programma Partner non sono attualmente aperte.',
@@ -314,6 +361,14 @@ export async function submitPartnerApplication(
   const residence = normalizeCountryCode(input.fiscalResidenceCountry);
   if (!residence) {
     return { ok: false, error: 'Indica il Paese di residenza fiscale (codice di 2 lettere).' };
+  }
+  // Il programma supporta attualmente solo residenti fiscali italiani: nessuna
+  // ammissione automatica di identità fiscali estere non ancora supportate.
+  if (residence !== 'IT') {
+    return {
+      ok: false,
+      error: 'Il Programma Partner è attualmente riservato ai residenti fiscali in Italia.',
+    };
   }
 
   const fiscalCode = normalizeFiscalCode(input.fiscalCode);
@@ -515,6 +570,15 @@ export async function updateMyPartnerDetails(
             reason: 'Modifica degli identificativi fiscali: nuova verifica richiesta.',
             adminEmail: email,
           },
+        });
+      }
+      // Una modifica dei dati bancari o fiscali invalida le verifiche delle
+      // richieste di liquidazione ancora aperte: l'amministratore deve
+      // ri-verificare prima del bonifico.
+      if (fiscalChanged || bankChanged) {
+        await tx.partnerPayout.updateMany({
+          where: { partnerId: profile.id, status: { in: ['REQUESTED', 'PROCESSING'] } },
+          data: { verificationRequired: true },
         });
       }
     });

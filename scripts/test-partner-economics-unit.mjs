@@ -10,6 +10,7 @@ import {
   applyRateBps,
   commissionForBaseCents,
   commissionableBaseCents,
+  isSupportedCurrency,
   netPointsFromVolumeCents,
   buildSaleId,
   accrualKey,
@@ -23,7 +24,11 @@ import {
   PARTNER_COMMISSION_PERCENT,
   PARTNER_PAYOUT_THRESHOLD_CENTS,
   partnerPointsFromVolumeCents,
+  safePartnerErrorMessage,
+  isPartnerSignupEnabled,
 } from '@/lib/partner/program-shared';
+import { signReferralValue, verifyReferralValue } from '@/lib/partner/referral-cookie';
+import { normalizeFiscalCode, normalizeIban } from '@/lib/partner/validation';
 
 const passes = [];
 const failures = [];
@@ -127,6 +132,74 @@ function run() {
     check('email diverse -> non self', !isSelfPurchase('a@ex.com', ['b@ex.com']));
     check('buyer vuoto -> non self', !isSelfPurchase('', ['a@ex.com']));
     check('buyer null -> non self', !isSelfPurchase(null, ['a@ex.com']));
+  }
+
+  console.log('\n=== I. Base commissionabile netta IVA e valuta EUR (audit FASE 4) ===');
+  {
+    eq('IVA 22% scorporata', commissionableBaseCents(12200, 2200), 10000);
+    eq('IVA 22% su 100,00 € -> base 81,97 €', commissionableBaseCents(10000, 1803), 8197);
+    eq('IVA assente -> importo pieno', commissionableBaseCents(12200, 0), 12200);
+    eq('IVA > importo -> base 0 (clamp)', commissionableBaseCents(10000, 12000), 0);
+    eq('IVA non intera ignorata', commissionableBaseCents(12200, 22.5), 12200);
+    eq('IVA negativa ignorata', commissionableBaseCents(12200, -100), 12200);
+    check('EUR supportata', isSupportedCurrency('EUR'));
+    check('eur (case/spazi) supportata', isSupportedCurrency(' eur '));
+    check('USD NON supportata', !isSupportedCurrency('USD'));
+    check('valuta null NON supportata', !isSupportedCurrency(null));
+  }
+
+  console.log('\n=== J. Referral firmato lato server (audit FASE 4) ===');
+  {
+    const savedSecret = process.env.AUTH_SECRET;
+    process.env.AUTH_SECRET = 'unit-test-secret-0123456789abcdef';
+    const signed = signReferralValue('ABC123', 1_700_000_000_000);
+    check('firma produce valore con separatore', typeof signed === 'string' && signed.includes('.'));
+    const back = verifyReferralValue(signed);
+    eq('roundtrip code (maiuscolo)', back?.code, 'ABC123');
+    eq('roundtrip timestamp', back?.tsMs, 1_700_000_000_000);
+    eq('code minuscolo normalizzato', verifyReferralValue(signReferralValue('abc123', 1))?.code, 'ABC123');
+    check('payload manomesso rifiutato', verifyReferralValue('x.' + String(signed).split('.')[1]) === null);
+    check('firma manomessa rifiutata', verifyReferralValue(String(signed).split('.')[0] + '.AAAA') === null);
+    check('valore non firmato (JSON) rifiutato', verifyReferralValue(JSON.stringify({ code: 'ABC', ts: 1 })) === null);
+    check('valore vuoto rifiutato', verifyReferralValue('') === null);
+    delete process.env.AUTH_SECRET;
+    check('senza segreto: firma null (fail-closed)', signReferralValue('ABC', 1) === null);
+    check('senza segreto: verifica null (fail-closed)', verifyReferralValue(signed) === null);
+    process.env.AUTH_SECRET = savedSecret;
+  }
+
+  console.log('\n=== K. Messaggi d\u2019errore senza dettagli tecnici (audit FASE 4) ===');
+  {
+    eq('messaggio sicuro conservato', safePartnerErrorMessage(new Error('Stato non valido.'), 'fallback'), 'Stato non valido.');
+    eq('errore Prisma mascherato', safePartnerErrorMessage(new Error('Prisma unique constraint P2002'), 'fallback'), 'fallback');
+    eq('errore SQL mascherato', safePartnerErrorMessage(new Error('column "x" does not exist in SQL'), 'fallback'), 'fallback');
+    eq('errore non-Error -> fallback', safePartnerErrorMessage(null, 'fallback'), 'fallback');
+  }
+
+  console.log('\n=== L. Codice fiscale e omocodia (audit FASE 4) ===');
+  {
+    eq('CF valido', normalizeFiscalCode('RSSMRA85T10A562S'), 'RSSMRA85T10A562S');
+    eq('CF in omocodia valido', normalizeFiscalCode('RSSMRAURTMLARSNS'), 'RSSMRAURTMLARSNS');
+    eq('CF minuscolo/spazi normalizzato', normalizeFiscalCode(' rssmra85t10a562s '), 'RSSMRA85T10A562S');
+    eq('CF carattere di controllo errato -> null', normalizeFiscalCode('RSSMRA85T10A562A'), null);
+    eq('CF numerico 11 cifre accettato', normalizeFiscalCode('12345678901'), '12345678901');
+    eq('CF troncato -> null', normalizeFiscalCode('RSSMRA'), null);
+  }
+
+  console.log('\n=== M. IBAN MOD-97 (audit FASE 4) ===');
+  {
+    eq('IBAN IT valido', normalizeIban('IT60X0542811101000000123456'), 'IT60X0542811101000000123456');
+    eq('IBAN con spazi normalizzato', normalizeIban('IT60 X054 2811 1010 0000 0123 456'), 'IT60X0542811101000000123456');
+    eq('IBAN check errato -> null', normalizeIban('IT61X0542811101000000123456'), null);
+    eq('IBAN troppo corto -> null', normalizeIban('IT60X054'), null);
+  }
+
+  console.log('\n=== N. Gate di apertura fail-closed (audit FASE 4) ===');
+  {
+    eq('IN_ARRIVO non apre anche con rilascio', isPartnerSignupEnabled('IN_ARRIVO', true), false);
+    eq('SOSPESO non apre anche con rilascio', isPartnerSignupEnabled('SOSPESO', true), false);
+    eq('ATTIVO senza rilascio resta chiuso', isPartnerSignupEnabled('ATTIVO', false), false);
+    eq('ATTIVO con rilascio apre', isPartnerSignupEnabled('ATTIVO', true), true);
   }
 }
 

@@ -7,7 +7,7 @@ import { normalizeEmail } from '@/lib/stripe/normalize';
 import { requireAdmin } from '@/lib/admin/course-admin';
 import { generatePartnerCodeCandidate } from '@/lib/partner/code';
 import { loadPartnerStatsBundle } from '@/lib/partner/stats';
-import { releasePayoutLedger, settlePayoutLedger } from '@/lib/partner/attribution';
+import { processPartnerJobs, releasePayoutLedger, settlePayoutLedger } from '@/lib/partner/attribution';
 import {
   PARTNER_ADMIN_DECISION_ACTIONS,
   PARTNER_ADMIN_PAYOUT_ACTIONS,
@@ -25,7 +25,7 @@ import {
   type PartnerAdminPayoutRow,
   type PartnerStatus,
 } from '@/lib/partner/program-shared';
-import type { PartnerDecisionAction } from '@prisma/client';
+import type { Prisma, PartnerDecisionAction } from '@prisma/client';
 
 const EMPTY_COUNTERS: PartnerAdminCounters = {
   PENDING: 0,
@@ -148,7 +148,31 @@ export async function adminGetPartnerDetail(
     });
     if (!profile) return { ok: false, error: 'Partner non trovato.' };
 
-    const { stats, commissionHistory, payoutHistory } = await loadPartnerStatsBundle(profile.id);
+    let stats = undefined as PartnerAdminDetail['stats'] | undefined;
+    let commissionHistory: PartnerAdminDetail['commissionHistory'] = [];
+    let payoutHistory: PartnerAdminDetail['payoutHistory'] = [];
+    let statsUnavailable = false;
+    try {
+      const bundle = await loadPartnerStatsBundle(profile.id);
+      stats = bundle.stats;
+      commissionHistory = bundle.commissionHistory;
+      payoutHistory = bundle.payoutHistory;
+    } catch (err) {
+      console.error('[partner:admin] caricamento contabilità non riuscito', err);
+      statsUnavailable = true;
+    }
+    if (!stats) {
+      stats = {
+        validSalesCount: 0,
+        validSalesVolumeCents: 0,
+        points: 0,
+        availableCommissionCents: 0,
+        pendingCommissionCents: 0,
+        paidCommissionCents: 0,
+        reversedCommissionCents: 0,
+        currency: 'EUR',
+      };
+    }
 
     const decisions: PartnerAdminDecisionRow[] = profile.decisions.map((d) => ({
       id: d.id,
@@ -179,6 +203,7 @@ export async function adminGetPartnerDetail(
       decisions,
       commissionHistory,
       payoutHistory,
+      statsUnavailable,
     };
     return { ok: true, detail };
   } catch (err) {
@@ -230,23 +255,34 @@ export async function adminDecidePartner(input: {
   const adminEmail = normalizeEmail((await auth().catch(() => null))?.user?.email) ?? 'admin';
   const now = new Date();
 
-  // Ri-verifica identità: azione dedicata che NON cambia lo stato del profilo,
-  // ma conferma nuovamente la verifica fiscale (es. dopo modifica degli
-  // identificativi fiscali del partner).
-  if (action === 'RECHECK_IDENTITY') {
-    try {
-      const profile = await prisma.partnerProfile.findUnique({
+  // Tutte le transizioni (inclusa la ri-verifica identità) sono atomiche: lo
+  // stato viene riletto DENTRO la transazione, dopo il lock sul partner, così
+  // da impedire riattivazioni o modifiche concorrenti e assegnazioni doppie del
+  // codice Partner.
+  try {
+    const result = await prisma.$transaction(async (tx): Promise<PartnerActionResult> => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${'partner_admin'}), hashtext(${partnerId}))::text AS lock_acquired`;
+
+      const profile = await tx.partnerProfile.findUnique({
         where: { id: partnerId },
-        select: { id: true, status: true },
+        select: {
+          id: true,
+          status: true,
+          partnerCode: true,
+          fiscalCodeNormalized: true,
+          vatNumberNormalized: true,
+        },
       });
       if (!profile) return { ok: false, error: 'Partner non trovato.' };
-      if (profile.status === 'BANNATO' || profile.status === 'RIFIUTATO') {
-        return { ok: false, error: 'Transizione non consentita dallo stato attuale.' };
-      }
-      await prisma.$transaction(async (tx) => {
+
+      // Ri-verifica identità: conferma la verifica fiscale senza cambiare stato.
+      if (action === 'RECHECK_IDENTITY') {
+        if (profile.status === 'BANNATO' || profile.status === 'RIFIUTATO') {
+          return { ok: false, error: 'Transizione non consentita dallo stato attuale.' };
+        }
         await tx.partnerProfile.update({
           where: { id: partnerId },
-          data: { fiscalVerifiedAt: now },
+          data: { fiscalVerifiedAt: now, fiscalVerifiedBy: adminEmail },
         });
         await tx.partnerDecision.create({
           data: {
@@ -261,39 +297,34 @@ export async function adminDecidePartner(input: {
             adminEmail,
           },
         });
-      });
-      revalidatePath('/admin/partner');
-      revalidatePath('/area-membri/partner');
-      return { ok: true, message: 'Identità fiscale ri-verificata.' };
-    } catch (err) {
-      return {
-        ok: false,
-        error: safePartnerErrorMessage(err, 'Errore durante la ri-verifica dell\u2019identità.'),
-      };
-    }
-  }
+        return { ok: true, message: 'Identità fiscale ri-verificata.' };
+      }
 
-  const rule = TRANSITIONS[action];
+      const rule = TRANSITIONS[action];
+      if (rule.requireReason && reason.length < 3) {
+        return { ok: false, error: 'La motivazione è obbligatoria per questa azione.' };
+      }
+      if (!rule.from.includes(profile.status)) {
+        return { ok: false, error: 'Transizione non consentita dallo stato attuale.' };
+      }
 
-  if (rule.requireReason && reason.length < 3) {
-    return { ok: false, error: 'La motivazione è obbligatoria per questa azione.' };
-  }
+      // Anti-elusione: nessuna ammissione/riattivazione con identificativi
+      // fiscali già associati a un profilo escluso (BANNATO).
+      if (action === 'APPROVE' || action === 'REACTIVATE') {
+        const bannedMatch = await findBannedIdentifierTx(tx, {
+          selfId: partnerId,
+          fiscalCodeNormalized: profile.fiscalCodeNormalized,
+          vatNumberNormalized: profile.vatNumberNormalized,
+        });
+        if (bannedMatch) {
+          return {
+            ok: false,
+            error:
+              'Impossibile procedere: gli identificativi fiscali risultano associati a un profilo escluso dal programma.',
+          };
+        }
+      }
 
-  try {
-    const profile = await prisma.partnerProfile.findUnique({
-      where: { id: partnerId },
-      select: { id: true, status: true, partnerCode: true },
-    });
-    if (!profile) return { ok: false, error: 'Partner non trovato.' };
-
-    if (!rule.from.includes(profile.status)) {
-      return {
-        ok: false,
-        error: `Transizione non consentita dallo stato attuale.`,
-      };
-    }
-
-    await prisma.$transaction(async (tx) => {
       let partnerCode = profile.partnerCode;
       if (rule.to === 'ATTIVO' && !partnerCode) {
         // Assegnazione atomica e idempotente del codice Partner: retry su collisione.
@@ -324,6 +355,7 @@ export async function adminDecidePartner(input: {
           suspendedAt: action === 'SUSPEND' ? now : action === 'REACTIVATE' ? null : undefined,
           bannedAt: action === 'BAN' ? now : undefined,
           fiscalVerifiedAt: action === 'APPROVE' ? now : undefined,
+          fiscalVerifiedBy: action === 'APPROVE' ? adminEmail : undefined,
         },
       });
 
@@ -337,17 +369,40 @@ export async function adminDecidePartner(input: {
           adminEmail,
         },
       });
+
+      return { ok: true, message: 'Azione registrata.' };
     });
 
-    revalidatePath('/admin/partner');
-    revalidatePath('/area-membri/partner');
-    return { ok: true, message: 'Azione registrata.' };
+    if (result.ok) {
+      revalidatePath('/admin/partner');
+      revalidatePath('/area-membri/partner');
+    }
+    return result;
   } catch (err) {
     return {
       ok: false,
       error: safePartnerErrorMessage(err, 'Errore durante l\u2019azione amministrativa.'),
     };
   }
+}
+
+/**
+ * Ricerca (dentro la transazione) un profilo BANNATO che condivida gli
+ * identificativi fiscali indicati, escludendo il profilo stesso. Usato per
+ * impedire l'elusione del ban tramite un nuovo profilo con la stessa identità.
+ */
+async function findBannedIdentifierTx(
+  tx: Prisma.TransactionClient,
+  input: { selfId: string; fiscalCodeNormalized: string | null; vatNumberNormalized: string | null },
+): Promise<{ id: string } | null> {
+  const clauses: Prisma.PartnerProfileWhereInput[] = [];
+  if (input.fiscalCodeNormalized) clauses.push({ fiscalCodeNormalized: input.fiscalCodeNormalized });
+  if (input.vatNumberNormalized) clauses.push({ vatNumberNormalized: input.vatNumberNormalized });
+  if (clauses.length === 0) return null;
+  return tx.partnerProfile.findFirst({
+    where: { status: 'BANNATO', id: { not: input.selfId }, OR: clauses },
+    select: { id: true },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -367,6 +422,8 @@ const PAYOUT_LIST_SELECT = {
   reference: true,
   bankTransferDate: true,
   rejectionReason: true,
+  bankVerifiedAt: true,
+  bankVerifiedBy: true,
   partner: { select: { firstName: true, lastName: true, email: true } },
 } as const;
 
@@ -383,6 +440,8 @@ type PayoutListRecord = {
   reference: string | null;
   bankTransferDate: Date | null;
   rejectionReason: string | null;
+  bankVerifiedAt: Date | null;
+  bankVerifiedBy: string | null;
   partner: { firstName: string; lastName: string; email: string };
 };
 
@@ -402,6 +461,8 @@ function toPayoutRow(p: PayoutListRecord): PartnerAdminPayoutRow {
     reference: p.reference,
     bankTransferDateIso: p.bankTransferDate ? p.bankTransferDate.toISOString() : null,
     rejectionReason: p.rejectionReason,
+    bankVerifiedAtIso: p.bankVerifiedAt ? p.bankVerifiedAt.toISOString() : null,
+    bankVerifiedBy: p.bankVerifiedBy,
   };
 }
 
@@ -478,17 +539,37 @@ export async function adminActOnPayout(input: {
     const t = new Date(input.bankTransferDate);
     if (!Number.isNaN(t.getTime())) bankTransferDate = t;
   }
+  if (action === 'MARK_PAID' && !bankTransferDate) {
+    return { ok: false, error: 'Indica la data effettiva del bonifico.' };
+  }
 
   const adminEmail = normalizeEmail((await auth().catch(() => null))?.user?.email) ?? 'admin';
   const now = new Date();
 
   try {
+    // Pre-lettura per individuare il partner: il lock è coerente con quello
+    // della richiesta di liquidazione (stesso partner), così da serializzare
+    // richieste, riserve, rifiuti e liquidazioni dello stesso partner.
+    const pre = await prisma.partnerPayout.findUnique({
+      where: { id: payoutId },
+      select: { partnerId: true },
+    });
+    if (!pre) return { ok: false, error: 'Richiesta di liquidazione non trovata.' };
+
     const result = await prisma.$transaction(async (tx): Promise<PartnerActionResult> => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${'partner_payout'}), hashtext(${payoutId}))::text AS lock_acquired`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${'partner_payout'}), hashtext(${pre.partnerId}))::text AS lock_acquired`;
 
       const payout = await tx.partnerPayout.findUnique({
         where: { id: payoutId },
-        select: { id: true, partnerId: true, amountCents: true, currency: true, status: true },
+        select: {
+          id: true,
+          partnerId: true,
+          amountCents: true,
+          currency: true,
+          status: true,
+          verificationRequired: true,
+          bankVerifiedAt: true,
+        },
       });
       if (!payout) return { ok: false, error: 'Richiesta di liquidazione non trovata.' };
 
@@ -501,6 +582,17 @@ export async function adminActOnPayout(input: {
           data: { status: 'PROCESSING', takenBy: adminEmail, takenAt: now },
         });
         return { ok: true, message: 'Richiesta presa in carico.' };
+      }
+
+      if (action === 'VERIFY') {
+        if (payout.status !== 'PROCESSING') {
+          return { ok: false, error: 'Prendere in carico la richiesta prima della verifica bancaria.' };
+        }
+        await tx.partnerPayout.update({
+          where: { id: payoutId },
+          data: { bankVerifiedAt: now, bankVerifiedBy: adminEmail, verificationRequired: false },
+        });
+        return { ok: true, message: 'Verifica bancaria registrata.' };
       }
 
       if (action === 'REJECT') {
@@ -525,9 +617,25 @@ export async function adminActOnPayout(input: {
         return { ok: true, message: 'Richiesta rifiutata: importo liberato.' };
       }
 
-      // MARK_PAID: richiede presa in carico e riferimento del bonifico.
+      // MARK_PAID: bonifico manuale registrato dall'amministratore.
       if (payout.status !== 'PROCESSING') {
         return { ok: false, error: 'Prendere in carico la richiesta prima di registrare il bonifico.' };
+      }
+      if (payout.verificationRequired) {
+        return {
+          ok: false,
+          error: 'Verifica bancaria richiesta: confermare i dati bancari prima del bonifico.',
+        };
+      }
+      if (!payout.bankVerifiedAt) {
+        return { ok: false, error: 'Verifica i dati bancari della richiesta prima di registrare il bonifico.' };
+      }
+      const duplicate = await tx.partnerPayout.findFirst({
+        where: { reference, id: { not: payoutId } },
+        select: { id: true },
+      });
+      if (duplicate) {
+        return { ok: false, error: 'Riferimento bonifico già registrato su un\u2019altra richiesta.' };
       }
       await tx.partnerPayout.update({
         where: { id: payoutId },
@@ -556,9 +664,40 @@ export async function adminActOnPayout(input: {
     }
     return result;
   } catch (err) {
+    if (typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002') {
+      return { ok: false, error: 'Riferimento bonifico già registrato.' };
+    }
     return {
       ok: false,
       error: safePartnerErrorMessage(err, 'Errore durante l\u2019azione sulla liquidazione.'),
+    };
+  }
+}
+
+/**
+ * Riconciliazione amministrativa della coda `PartnerJob`: riesegue i lavori in
+ * attesa/falliti. Idempotente e senza polling continuo: va invocata
+ * esplicitamente dal pannello admin. Nessun evento economico viene eliminato.
+ */
+export async function adminProcessPartnerJobs(): Promise<{
+  ok: boolean;
+  error?: string;
+  message?: string;
+}> {
+  const guard = await requireAdmin();
+  if (!guard.ok) return { ok: false, error: guard.error };
+  if (!isDatabaseConfigured()) return { ok: false, error: 'Database non configurato.' };
+  try {
+    const summary = await processPartnerJobs();
+    revalidatePath('/admin/partner');
+    return {
+      ok: true,
+      message: `Lavori elaborati: ${summary.processed}, falliti: ${summary.failed}, ancora in coda: ${summary.pending}.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: safePartnerErrorMessage(err, 'Errore durante l\u2019elaborazione dei lavori.'),
     };
   }
 }

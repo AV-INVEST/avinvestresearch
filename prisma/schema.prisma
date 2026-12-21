@@ -380,11 +380,17 @@ enum PartnerProgramStatus {
 /// Configurazione di stato del Programma Partner. Tabella minima a riga singola.
 /// Nessuna cancellazione automatica dei saldi allo stato SOSPESO.
 model PartnerProgramSetting {
-  id        String               @id @default("singleton")
-  status    PartnerProgramStatus @default(IN_ARRIVO)
-  updatedBy String?              @db.VarChar(255)
-  createdAt DateTime             @default(now())
-  updatedAt DateTime             @updatedAt
+  id               String               @id @default("singleton")
+  status           PartnerProgramStatus @default(IN_ARRIVO)
+  updatedBy        String?              @db.VarChar(255)
+  /// Autorizzazione esplicita dell'amministratore al rilascio definitivo.
+  /// Fail-closed: il default è false. L'apertura effettiva richiede stato ATTIVO
+  /// E signupReleased = true, con autorizzazione tracciata (By/At).
+  signupReleased   Boolean              @default(false)
+  signupReleasedBy String?              @db.VarChar(255)
+  signupReleasedAt DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
 }
 
 /// Biglietto di accesso a un singolo LiveEvent.
@@ -635,6 +641,11 @@ model PartnerCommissionEntry {
   currency      String                    @default("EUR") @db.VarChar(8)
   /// Chiave di idempotenza univoca della voce (identificativo della rettifica).
   idempotencyKey String                   @unique @db.VarChar(255)
+  /// Base di vendita (centesimi) rettificata da questa voce, per il
+  /// ripristino selettivo di rettifiche sovrapposte (contestazioni vinte).
+  /// Positiva = rettifica applicata; negativa = ripristino. Null per le voci
+  /// che non modificano la base (riserve/liquidazioni).
+  reversalBaseCents Int?
   reason        String?                   @db.VarChar(255)
   createdAt     DateTime                  @default(now())
 
@@ -676,8 +687,13 @@ model PartnerPayout {
   processedBy     String?          @db.VarChar(255)
   confirmedBy     String?          @db.VarChar(255)
   bankTransferDate DateTime?
-  reference       String?          @db.VarChar(255)
+  /// Riferimento univoco del bonifico (es. CRO/TRN): impedisce registrazioni duplicate.
+  reference       String?          @unique @db.VarChar(255)
   note            String?          @db.Text
+
+  /// Verifica amministrativa dei dati bancari: data e amministratore.
+  bankVerifiedAt  DateTime?
+  bankVerifiedBy  String?          @db.VarChar(255)
 
   /// Rettifiche sopraggiunte durante l'elaborazione: richiede verifica admin.
   verificationRequired Boolean       @default(false)

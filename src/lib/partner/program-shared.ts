@@ -54,22 +54,28 @@ export const PARTNER_REFERRAL_COOKIE_KEY = 'av-partner-ref';
 export const PARTNER_PAYOUT_CONDITIONS_VERSION = '2026-12-22';
 
 /**
- * Gate di capacità del sistema di iscrizione/attribuzione.
+ * Gate di apertura del Programma Partner.
  *
- * Resta `false` finché le fasi successive (attribuzione vendite, calcolo
- * commissioni, richiesta payout) non saranno implementate e verificate.
- * Finché è `false`, lato server NON è consentita l'attivazione effettiva di
- * iscrizioni o commissioni, indipendentemente dallo stato del programma.
+ * L'iscrizione e l'attribuzione sono consentite lato server SOLO quando lo
+ * stato è ATTIVO **e** l'amministratore ha registrato l'autorizzazione esplicita
+ * al rilascio definitivo (`signupReleased = true`, persistita e tracciata in
+ * `PartnerProgramSetting`). Il default resta `false`: il gate è fail-closed e
+ * non è attivabile tramite variabili d'ambiente o chiamate client.
  */
-export const PARTNER_SIGNUP_IMPLEMENTED = false;
-
-/**
- * Indica se le iscrizioni partner sono effettivamente consentite lato server.
- * Richiede contemporaneamente lo stato ATTIVO e il sistema completo implementato.
- */
-export function isPartnerSignupEnabled(status: PartnerProgramStatus): boolean {
-  return status === 'ATTIVO' && PARTNER_SIGNUP_IMPLEMENTED;
+export function isPartnerSignupEnabled(
+  status: PartnerProgramStatus,
+  signupReleased: boolean,
+): boolean {
+  return status === 'ATTIVO' && signupReleased === true;
 }
+
+/** Condizioni di rilascio da verificare PRIMA dell'autorizzazione definitiva. */
+export const PARTNER_RELEASE_CONDITIONS: readonly string[] = [
+  'Verifica tecnica superata: typecheck, build e test unitari del motore economico.',
+  'Verifiche fiscali concluse sulla base commissionabile (IVA) e sugli adempimenti.',
+  'Verifiche legali concluse su Regolamento Partner, Privacy e Cookie Policy.',
+  'Conferma che NON sono state eseguite transazioni simulate su Stripe Live o su Neon di produzione.',
+] as const;
 
 /** Stati individuali del partner (profilo). */
 export const PARTNER_STATUS_ORDER: PartnerStatus[] = [
@@ -137,6 +143,7 @@ export interface PartnerProgramActionResult {
   error?: string;
   message?: string;
   status?: PartnerProgramStatus;
+  signupReleased?: boolean;
 }
 
 /** Stato completo del Programma Partner mostrato nel pannello admin. */
@@ -144,6 +151,9 @@ export interface PartnerProgramAdminState {
   status: PartnerProgramStatus;
   updatedBy: string | null;
   updatedAtIso: string | null;
+  signupReleased: boolean;
+  signupReleasedBy: string | null;
+  signupReleasedAtIso: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -232,6 +242,8 @@ export interface PartnerDashboardView {
   canRequestPayout: boolean;
   /** Motivo per cui la liquidazione non è disponibile (se bloccata). */
   payoutBlockReason: string | null;
+  /** True quando i dati contabili non sono leggibili (database non disponibile). */
+  statsUnavailable?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -249,7 +261,7 @@ export const PARTNER_ADMIN_DECISION_ACTIONS = [
 
 export type PartnerAdminDecision = (typeof PARTNER_ADMIN_DECISION_ACTIONS)[number];
 
-export const PARTNER_ADMIN_PAYOUT_ACTIONS = ['TAKE', 'REJECT', 'MARK_PAID'] as const;
+export const PARTNER_ADMIN_PAYOUT_ACTIONS = ['TAKE', 'VERIFY', 'REJECT', 'MARK_PAID'] as const;
 
 export type PartnerAdminPayoutAction = (typeof PARTNER_ADMIN_PAYOUT_ACTIONS)[number];
 
@@ -268,6 +280,9 @@ export interface PartnerAdminPayoutRow {
   reference: string | null;
   bankTransferDateIso: string | null;
   rejectionReason: string | null;
+  /** Verifica bancaria amministrativa (data e autore), se eseguita. */
+  bankVerifiedAtIso: string | null;
+  bankVerifiedBy: string | null;
 }
 
 export interface PartnerAdminPayoutListResult {
@@ -328,6 +343,8 @@ export interface PartnerAdminDetail extends PartnerAdminListRow {
   decisions: PartnerAdminDecisionRow[];
   commissionHistory: PartnerCommissionHistoryItem[];
   payoutHistory: PartnerPayoutHistoryItem[];
+  /** True quando i dati contabili non sono leggibili (database non disponibile). */
+  statsUnavailable?: boolean;
 }
 
 export interface PartnerAdminListResult {

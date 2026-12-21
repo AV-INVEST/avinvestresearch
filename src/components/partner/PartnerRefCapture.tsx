@@ -1,26 +1,39 @@
 'use client';
 
 /**
- * Cattura il riferimento referral Partner (`/?ref=CODICE`) e lo persiste in un
- * cookie first-party, SOLO con consenso dell'utente e SOLO se il codice è
- * formalmente valido. Nessun servizio esterno, nessun fingerprinting.
+ * Cattura il riferimento referral Partner (`/?ref=CODICE`).
  *
- * Un referral non valido non ha alcun effetto sulla navigazione o sull'acquisto.
+ * Non persiste nulla sul client: invia il codice a un endpoint server che
+ * verifica programma, codice e idoneità del partner, e imposta un cookie
+ * first-party FIRMATO (HttpOnly) con timestamp stabilito dal server.
+ * Nessun servizio esterno, nessun fingerprinting.
+ *
+ * Un referral non valido non ha alcun effetto sulla navigazione o sull'acquisto;
+ * la revoca del consenso marketing elimina il riferimento persistito.
  */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useCookieConsent } from '@/components/cookie/CookieConsentContext';
-import { PARTNER_REFERRAL_COOKIE_KEY } from '@/lib/partner/program-shared';
-import { PARTNER_REFERRAL_WINDOW_DAYS } from '@/lib/partner/economics';
 
 const REF_CODE_RE = /^[A-Za-z0-9-]{4,32}$/;
 
 export default function PartnerRefCapture() {
   const { state } = useCookieConsent();
   const marketingAllowed = state?.categories?.marketing === true;
+  const previousConsent = useRef<boolean | null>(null);
+  const sentCode = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!marketingAllowed) return;
     if (typeof window === 'undefined') return;
+    const wasAllowed = previousConsent.current;
+    previousConsent.current = marketingAllowed;
+
+    // Revoca del consenso: il riferimento persistito viene eliminato lato server.
+    if (wasAllowed === true && !marketingAllowed) {
+      sentCode.current = null;
+      void fetch('/api/partner/ref', { method: 'DELETE', keepalive: true }).catch(() => {});
+      return;
+    }
+    if (!marketingAllowed) return;
 
     let code: string | null = null;
     try {
@@ -29,17 +42,16 @@ export default function PartnerRefCapture() {
       return;
     }
     if (!code || !REF_CODE_RE.test(code)) return;
+    const normalized = code.toUpperCase();
+    if (sentCode.current === normalized) return;
+    sentCode.current = normalized;
 
-    const payload = JSON.stringify({ code: code.toUpperCase(), ts: new Date().toISOString() });
-    const maxAge = PARTNER_REFERRAL_WINDOW_DAYS * 24 * 60 * 60;
-    const secure = window.location.protocol === 'https:' ? '; secure' : '';
-    try {
-      document.cookie = `${PARTNER_REFERRAL_COOKIE_KEY}=${encodeURIComponent(
-        payload,
-      )}; path=/; max-age=${maxAge}; samesite=lax${secure}`;
-    } catch {
-      /* la persistenza è best-effort: non deve mai bloccare la navigazione */
-    }
+    void fetch('/api/partner/ref', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: normalized, consent: true }),
+      keepalive: true,
+    }).catch(() => {});
   }, [marketingAllowed]);
 
   return null;

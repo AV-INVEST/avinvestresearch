@@ -57,14 +57,28 @@ export function commissionForBaseCents(baseCents: number): number {
   return applyRateBps(baseCents, PARTNER_COMMISSION_RATE_BPS);
 }
 
+/** Valuta unica supportata dal programma (nessuna contabilità multivaluta). */
+export const PARTNER_SUPPORTED_CURRENCY = 'EUR';
+
+/** Indica se la valuta è gestita dal programma (solo EUR). */
+export function isSupportedCurrency(currency: string | null | undefined): boolean {
+  return typeof currency === 'string' && currency.trim().toUpperCase() === PARTNER_SUPPORTED_CURRENCY;
+}
+
 /**
- * Base commissionabile: importo effettivamente pagato per un prodotto idoneo.
- * Gli sconti sono già inclusi nell'importo Stripe e NON vengono sottratti due
- * volte; le commissioni Stripe non vengono sottratte dalla base.
+ * Base commissionabile: importo effettivamente pagato per un prodotto idoneo,
+ * al netto dell'IVA realmente addebitata nella transazione (`taxCents`, dato
+ * verificabile fornito da Stripe). Non vengono inventate aliquote: se il dato
+ * fiscale non è disponibile (`taxCents` assente/0) la base resta l'importo
+ * pagato. Gli sconti sono già inclusi nell'importo Stripe e NON vengono
+ * sottratti due volte; le commissioni Stripe non vengono sottratte dalla base.
+ * Nessun importo produce una base negativa.
  */
-export function commissionableBaseCents(amountPaidCents: number): number {
+export function commissionableBaseCents(amountPaidCents: number, taxCents = 0): number {
   if (!Number.isInteger(amountPaidCents) || amountPaidCents <= 0) return 0;
-  return amountPaidCents;
+  const tax = Number.isInteger(taxCents) && taxCents > 0 ? taxCents : 0;
+  const net = amountPaidCents - tax;
+  return net > 0 ? net : 0;
 }
 
 /** Punti informativi cumulativi derivati dal volume valido netto (1 punto / 10 €). */

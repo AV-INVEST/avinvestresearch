@@ -47,7 +47,8 @@ CREATE INDEX "PartnerAttribution_stripeSubscriptionId_idx" ON "PartnerAttributio
 DROP INDEX "PartnerCommissionEntry_attributionId_key";
 ALTER TABLE "PartnerCommissionEntry"
     ADD COLUMN "kind" "PartnerCommissionEntryKind" NOT NULL DEFAULT 'ACCRUAL',
-    ADD COLUMN "idempotencyKey" VARCHAR(255) NOT NULL;
+    ADD COLUMN "idempotencyKey" VARCHAR(255) NOT NULL,
+    ADD COLUMN "reversalBaseCents" INTEGER;
 
 -- CreateIndex
 CREATE UNIQUE INDEX "PartnerCommissionEntry_idempotencyKey_key" ON "PartnerCommissionEntry"("idempotencyKey");
@@ -67,7 +68,13 @@ ALTER TABLE "PartnerPayout"
     ADD COLUMN "rejectionReason" TEXT,
     ADD COLUMN "confirmedBy" VARCHAR(255),
     ADD COLUMN "bankTransferDate" TIMESTAMP(3),
+    ADD COLUMN "bankVerifiedAt" TIMESTAMP(3),
+    ADD COLUMN "bankVerifiedBy" VARCHAR(255),
     ADD COLUMN "verificationRequired" BOOLEAN NOT NULL DEFAULT false;
+
+-- CreateIndex: il riferimento del bonifico è univoco (nessuna registrazione duplicata).
+-- La tabella è vuota (programma chiuso): l'indice univoco non trova duplicati.
+CREATE UNIQUE INDEX "PartnerPayout_reference_key" ON "PartnerPayout"("reference");
 
 -- CreateIndex
 CREATE INDEX "PartnerPayout_status_requestedAt_idx" ON "PartnerPayout"("status", "requestedAt");

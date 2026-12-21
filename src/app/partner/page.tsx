@@ -14,13 +14,12 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import GlassCard from '@/components/ui/GlassCard';
-import { getPartnerProgramStatus } from '@/lib/partner/program';
+import { getPartnerProgramStatus, isPartnerSignupOpen } from '@/lib/partner/program';
 import {
   PARTNER_COMMISSION_PERCENT,
   PARTNER_PAYOUT_THRESHOLD_EUR,
   PARTNER_PROGRAM_STATUS_DESCRIPTIONS,
   PARTNER_PROGRAM_STATUS_LABELS,
-  isPartnerSignupEnabled,
 } from '@/lib/partner/program-shared';
 
 export const dynamic = 'force-dynamic';
@@ -78,9 +77,10 @@ const limits: Array<{ Icon: typeof Ban; text: string }> = [
 
 export default async function PartnerPage() {
   const status = await getPartnerProgramStatus();
-  // L'apertura effettiva delle adesioni richiede lo stato ATTIVO e il sistema
-  // operativo completo: il blocco è comunque applicato lato server.
-  const canJoin = isPartnerSignupEnabled(status);
+  // L'apertura effettiva delle adesioni richiede lo stato ATTIVO e
+  // l'autorizzazione esplicita di rilascio registrata dall'amministratore:
+  // il gate è comunque applicato lato server (fail-closed).
+  const canJoin = await isPartnerSignupOpen();
   const statusLabel = PARTNER_PROGRAM_STATUS_LABELS[status];
 
   return (

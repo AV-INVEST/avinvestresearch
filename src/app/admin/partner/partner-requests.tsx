@@ -31,6 +31,7 @@ import {
   adminGetPartnerDetail,
   adminListPartners,
   adminListPayouts,
+  adminProcessPartnerJobs,
 } from '@/lib/partner/admin-service';
 
 const STATUS_ACCENT: Record<PartnerStatus, string> = {
@@ -103,6 +104,7 @@ function PayoutManager() {
   const [editing, setEditing] = useState<{ id: string; kind: 'REJECT' | 'MARK_PAID' } | null>(null);
   const [reason, setReason] = useState('');
   const [reference, setReference] = useState('');
+  const [transferDate, setTransferDate] = useState('');
   const [pending, startTransition] = useTransition();
 
   const load = useCallback((q: string) => {
@@ -125,6 +127,7 @@ function PayoutManager() {
         action,
         reason: action === 'REJECT' ? reason.trim() : null,
         reference: action === 'MARK_PAID' ? reference.trim() : null,
+        bankTransferDate: action === 'MARK_PAID' ? transferDate : null,
       });
       setFeedback({
         kind: res.ok ? 'ok' : 'error',
@@ -134,6 +137,7 @@ function PayoutManager() {
         setEditing(null);
         setReason('');
         setReference('');
+        setTransferDate('');
       }
       load(query);
     });
@@ -184,6 +188,12 @@ function PayoutManager() {
                   Rettifica sopraggiunta: verificare prima di registrare il bonifico.
                 </p>
               ) : null}
+              {row.bankVerifiedAtIso ? (
+                <p className="mt-1 text-xs text-av-muted">
+                  Dati bancari verificati il {formatDate(row.bankVerifiedAtIso)}
+                  {row.bankVerifiedBy ? ` da ${row.bankVerifiedBy}` : ''}.
+                </p>
+              ) : null}
               {row.reference ? (
                 <p className="mt-1 text-xs text-av-muted">Riferimento bonifico: {row.reference}</p>
               ) : null}
@@ -203,14 +213,26 @@ function PayoutManager() {
                       Prendi in carico
                     </button>
                   ) : (
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() => setEditing({ id: row.id, kind: 'MARK_PAID' })}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-av-green-deep/50 bg-av-green/10 px-3 py-1.5 text-xs font-medium text-av-green disabled:opacity-50"
-                    >
-                      Registra bonifico
-                    </button>
+                    <>
+                      {!row.bankVerifiedAtIso || row.verificationRequired ? (
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => act(row.id, 'VERIFY')}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-av-green-deep/50 bg-av-green/10 px-3 py-1.5 text-xs font-medium text-av-green disabled:opacity-50"
+                        >
+                          Verifica dati bancari
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={pending || !row.bankVerifiedAtIso || row.verificationRequired}
+                        onClick={() => setEditing({ id: row.id, kind: 'MARK_PAID' })}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-av-green-deep/50 bg-av-green/10 px-3 py-1.5 text-xs font-medium text-av-green disabled:opacity-50"
+                      >
+                        Registra bonifico
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"
@@ -260,10 +282,19 @@ function PayoutManager() {
                     placeholder="Riferimento del bonifico (obbligatorio)"
                     className="w-full rounded-lg border border-av-line bg-av-bg-2/60 px-3 py-2 text-xs text-white outline-none"
                   />
+                  <label className="block text-[11px] text-av-muted">
+                    Data effettiva del bonifico (obbligatoria)
+                    <input
+                      type="date"
+                      value={transferDate}
+                      onChange={(e) => setTransferDate(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-av-line bg-av-bg-2/60 px-3 py-2 text-xs text-white outline-none"
+                    />
+                  </label>
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      disabled={pending || reference.trim().length === 0}
+                      disabled={pending || reference.trim().length === 0 || transferDate.length === 0}
                       onClick={() => act(row.id, 'MARK_PAID')}
                       className="rounded-lg border border-av-green-deep/50 bg-av-green/15 px-3 py-1.5 text-xs font-medium text-av-green disabled:opacity-50"
                     >
@@ -284,6 +315,59 @@ function PayoutManager() {
         </ul>
       )}
 
+      {feedback ? (
+        <p
+          className={`mt-3 rounded-xl border px-4 py-3 text-sm ${
+            feedback.kind === 'ok'
+              ? 'border-av-green-deep/50 bg-av-green/[0.06] text-av-green'
+              : 'border-red-500/40 bg-red-500/[0.06] text-red-300'
+          }`}
+        >
+          {feedback.text}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function PartnerJobReconciler() {
+  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function run() {
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await adminProcessPartnerJobs();
+      setFeedback({
+        kind: res.ok ? 'ok' : 'error',
+        text: res.message ?? res.error ?? 'Elaborazione completata.',
+      });
+    });
+  }
+
+  return (
+    <div className="rounded-2xl border border-av-line bg-av-surface/60 p-4 backdrop-blur-xl">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-sm font-semibold text-white">
+            <ShieldCheck className="h-4 w-4 text-av-green" aria-hidden="true" /> Riconciliazione lavori Partner
+          </p>
+          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-av-muted">
+            Riesegue i lavori economici in attesa o falliti (attribuzioni, rettifiche, rimborsi).
+            L&apos;operazione &egrave; idempotente e non elimina alcun evento: recupera le
+            elaborazioni non completate senza polling continuo.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={run}
+          className="btn-ghost !py-2.5 !px-4 text-sm disabled:opacity-50"
+        >
+          {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+          Elabora coda
+        </button>
+      </div>
       {feedback ? (
         <p
           className={`mt-3 rounded-xl border px-4 py-3 text-sm ${
@@ -454,6 +538,13 @@ export default function PartnerRequests({ initial }: { initial: PartnerAdminList
                 <span>Regolamento accettato: v{detail.regolamentoVersion} · {formatDate(detail.regolamentoAcceptedAtIso)}</span>
               </div>
 
+              {detail.statsUnavailable ? (
+                <p className="flex items-center gap-2 rounded-xl border border-red-500/40 bg-red-500/[0.06] px-3 py-2 text-xs text-red-300">
+                  <AlertTriangle className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+                  Dati contabili non disponibili: saldi e storico non sono attendibili in questo momento.
+                </p>
+              ) : null}
+              {detail.statsUnavailable ? null : (
               <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
                 <div className="rounded-xl border border-av-line bg-av-bg-2/40 p-2.5">
                   <p className="text-av-muted">Vendite valide</p>
@@ -480,6 +571,7 @@ export default function PartnerRequests({ initial }: { initial: PartnerAdminList
                   <p className="text-white">{PARTNER_PAYOUT_THRESHOLD_EUR} €</p>
                 </div>
               </div>
+              )}
 
               {/* Azioni */}
               <div className="space-y-3 border-t border-av-line pt-3">
@@ -570,6 +662,9 @@ export default function PartnerRequests({ initial }: { initial: PartnerAdminList
 
       {/* Liquidazioni */}
       <PayoutManager />
+
+      {/* Riconciliazione lavori economici */}
+      <PartnerJobReconciler />
     </div>
   );
 }

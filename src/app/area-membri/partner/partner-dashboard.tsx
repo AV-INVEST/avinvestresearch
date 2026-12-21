@@ -480,6 +480,16 @@ export default function PartnerDashboard({ view }: { view: PartnerDashboardView 
         </p>
       </header>
 
+      {view.statsUnavailable ? (
+        <div className="flex items-start gap-3 rounded-2xl border border-red-500/40 bg-red-500/[0.06] p-4 text-sm text-red-300">
+          <AlertTriangle className="mt-0.5 h-5 w-5 flex-none" aria-hidden="true" />
+          <p>
+            I dati contabili non sono temporaneamente disponibili. Saldi, storico e punti non
+            vengono mostrati per non esibire valori incompleti: riprova più tardi.
+          </p>
+        </div>
+      ) : null}
+
       {/* Stato affiliazione */}
       <div className="rounded-2xl border border-av-line bg-av-surface/60 p-4 backdrop-blur-xl sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -509,6 +519,8 @@ export default function PartnerDashboard({ view }: { view: PartnerDashboardView 
         </div>
       </div>
 
+      {!view.statsUnavailable ? (
+        <>
       {/* Dashboard economica */}
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard Icon={TrendingUp} label="Vendite valide" value={String(stats.validSalesCount)} />
@@ -585,6 +597,8 @@ export default function PartnerDashboard({ view }: { view: PartnerDashboardView 
           )}
         </div>
       </section>
+        </>
+      ) : null}
 
       {self?.status === 'PENDING' ? (
         <div className="flex items-start gap-3 rounded-2xl border border-av-yellow-deep/40 bg-av-yellow/[0.06] p-4 text-sm text-av-yellow/90">

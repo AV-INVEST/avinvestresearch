@@ -13,7 +13,7 @@ import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 import { normalizeEmail } from '@/lib/stripe/normalize';
 import type { Prisma } from '@prisma/client';
 import { cookies } from 'next/headers';
-import { getPartnerProgramStatus } from '@/lib/partner/program';
+import { isPartnerSignupOpen } from '@/lib/partner/program';
 import {
   PARTNER_COMMISSION_RATE_BPS,
   PARTNER_REFERRAL_WINDOW_MS,
@@ -27,17 +27,15 @@ import {
   isEligibleOneTimeProduct,
   isEligibleSubscriptionProduct,
   isSelfPurchase,
+  isSupportedCurrency,
+  PARTNER_SUPPORTED_CURRENCY,
   type PartnerSaleSource,
 } from '@/lib/partner/economics';
-import { isPartnerSignupEnabled, PARTNER_REFERRAL_COOKIE_KEY } from '@/lib/partner/program-shared';
+import { PARTNER_REFERRAL_COOKIE_KEY } from '@/lib/partner/program-shared';
+import { verifyReferralValue } from '@/lib/partner/referral-cookie';
 
 const PARTNER_ATTRIBUTION_LOCK_NAMESPACE = 'partner_attribution';
 const PARTNER_LEDGER_LOCK_NAMESPACE = 'partner_ledger';
-
-/** Il gate tecnico generale abilita anche le attribuzioni. */
-function isAttributionEnabled(programStatus: Awaited<ReturnType<typeof getPartnerProgramStatus>>): boolean {
-  return isPartnerSignupEnabled(programStatus);
-}
 
 // ---------------------------------------------------------------------------
 // Referral
@@ -74,8 +72,7 @@ export async function resolvePartnerReferral(
   if (!referredAt || now - referredAt.getTime() > PARTNER_REFERRAL_WINDOW_MS) return null;
 
   try {
-    const programStatus = await getPartnerProgramStatus();
-    if (!isAttributionEnabled(programStatus)) return null;
+    if (!(await isPartnerSignupOpen())) return null;
 
     const partner = await prisma.partnerProfile.findUnique({
       where: { partnerCode: code },
@@ -94,16 +91,19 @@ export async function resolvePartnerReferral(
 
 /**
  * Determina il riferimento Partner dal cookie first-party di referral
- * (`?ref=CODICE`), validandolo lato server. Restituisce null senza errori se
- * assente, non valido, scaduto o programma non attivo.
+ * (`?ref=CODICE`). Il valore è verificato nella firma HMAC (integrità e
+ * timestamp stabiliti dal server): un cookie manomesso o non firmato è
+ * ignorato. Restituisce null senza errori se assente, non valido, scaduto,
+ * programma non attivo o partner non idoneo.
  */
 export async function resolvePartnerReferralFromCookies(): Promise<ResolvedPartnerReferral | null> {
   try {
     const store = await cookies();
     const raw = store.get(PARTNER_REFERRAL_COOKIE_KEY)?.value;
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { code?: unknown; ts?: unknown };
-    return resolvePartnerReferral(parsed.code, parsed.ts);
+    const verified = verifyReferralValue(raw);
+    if (!verified) return null;
+    return resolvePartnerReferral(verified.code, new Date(verified.tsMs).toISOString());
   } catch {
     return null;
   }
@@ -137,6 +137,8 @@ export interface AttributeSaleInput {
   productSlug: string;
   buyerEmail: string | null | undefined;
   amountPaidCents: number;
+  /** IVA effettivamente addebitata nella transazione (dato verificabile), se disponibile. */
+  taxCents?: number | null;
   currency: string;
   referredAt: Date | null;
   stripeCheckoutSessionId?: string | null;
@@ -167,11 +169,17 @@ export async function attributeSale(input: AttributeSaleInput): Promise<Attribut
     return { created: false, reason: 'product-not-eligible' };
   }
 
-  const baseCents = commissionableBaseCents(input.amountPaidCents);
+  // Valuta unica supportata: solo EUR (nessuna contabilità multivaluta).
+  if (!isSupportedCurrency(input.currency)) {
+    return { created: false, reason: 'unsupported-currency' };
+  }
+  const currency = PARTNER_SUPPORTED_CURRENCY;
+
+  const paidCents = Number.isInteger(input.amountPaidCents) && input.amountPaidCents > 0 ? input.amountPaidCents : 0;
+  const baseCents = commissionableBaseCents(input.amountPaidCents, input.taxCents ?? 0);
   if (baseCents <= 0) return { created: false, reason: 'non-positive-base' };
   const commissionCents = commissionForBaseCents(baseCents);
   if (commissionCents <= 0) return { created: false, reason: 'zero-commission' };
-  const currency = String(input.currency || 'EUR').toUpperCase();
 
   const saleId = buildSaleId(input.sourceType, input.saleRawId);
 
@@ -185,8 +193,7 @@ export async function attributeSale(input: AttributeSaleInput): Promise<Attribut
     if (partner.status !== 'ATTIVO') return { created: false, reason: 'partner-inactive' };
     if (!partner.fiscalVerifiedAt) return { created: false, reason: 'fiscal-unverified' };
 
-    const programStatus = await getPartnerProgramStatus();
-    if (!isAttributionEnabled(programStatus)) return { created: false, reason: 'program-gate' };
+    if (!(await isPartnerSignupOpen())) return { created: false, reason: 'program-gate' };
 
     if (isSelfPurchase(input.buyerEmail, [partner.userEmail, partner.email])) {
       return { created: false, reason: 'self-purchase' };
@@ -208,7 +215,7 @@ export async function attributeSale(input: AttributeSaleInput): Promise<Attribut
           saleId,
           sourceType: input.sourceType,
           productSlug: input.productSlug,
-          saleAmountCents: baseCents,
+          saleAmountCents: paidCents,
           baseCents,
           commissionRateBps: PARTNER_COMMISSION_RATE_BPS,
           commissionCents,
@@ -253,75 +260,108 @@ export interface ReversalInput {
   /** Ricerca dell'attribuzione per identificativo Stripe. */
   paymentIntentId?: string | null;
   subscriptionId?: string | null;
-  /** Importo complessivo (cumulativo) da rettificare, già al netto. */
+  /** Importo di base (cumulativo) da rettificare, al netto dell'IVA. */
   targetReversedCents: number;
   /** Discriminatore univoco della rettifica (per idempotenza). */
   discriminator: string;
   reason: string;
 }
 
+/** Esito di una rettifica: consente al chiamante di accodare un recupero. */
+export type ReversalOutcome = 'applied' | 'noop' | 'attribution-missing' | 'db-unavailable';
+
+interface AttributionSnapshot {
+  id: string;
+  partnerId: string;
+  saleId: string;
+  baseCents: number;
+  reversedCents: number;
+  commissionCents: number;
+  commissionRateBps: number;
+  currency: string;
+}
+
+function clampInt(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  const v = Math.trunc(value);
+  if (v < min) return min;
+  if (v > max) return max;
+  return v;
+}
+
 /**
- * Applica una rettifica (rimborso/contestazione) su una vendita attribuita:
- * registra una voce NEGATIVA nel ledger e aggiorna il netto della vendita,
- * senza mai cancellare lo storico. Idempotente sul discriminatore.
+ * Applica una rettifica (rimborso/contestazione) su una vendita attribuita.
+ *
+ * - Rilegge lo stato economico DENTRO la transazione, dopo l'acquisizione del
+ *   lock, così da non basarsi su valori stantii.
+ * - Lock coerente sul riferimento Stripe della vendita: serializza tutte le
+ *   rettifiche della stessa transazione.
+ * - L'importo stornato è calcolato come differenza tra la commissione
+ *   originaria e la commissione ricalcolata sulla base residua: nessun errore
+ *   cumulativo di arrotondamento su rimborsi multipli/parziali.
+ * - La voce negativa resta nel ledger: se la commissione era già liquidata
+ *   produce un debito residuo (saldo negativo), che NON viene azzerato.
  */
-export async function applyAttributionReversal(input: ReversalInput): Promise<void> {
-  if (!isDatabaseConfigured()) return;
-
-  const attribution = await findAttribution({
-    paymentIntentId: input.paymentIntentId ?? null,
-    subscriptionId: input.subscriptionId ?? null,
-  });
-  if (!attribution) return;
-
-  const target = Math.min(Math.max(input.targetReversedCents, 0), attribution.baseCents);
-  const delta = target - attribution.reversedCents;
-  if (delta <= 0) return;
-
-  const reverseAmount = applyRateBps(delta, attribution.commissionRateBps);
-  const idempotencyKey = reversalKey(attribution.saleId, input.discriminator);
-  const fullyReversed = target >= attribution.baseCents;
+export async function applyAttributionReversal(input: ReversalInput): Promise<ReversalOutcome> {
+  if (!isDatabaseConfigured()) return 'db-unavailable';
+  const refKey = input.paymentIntentId ?? input.subscriptionId ?? null;
+  if (!refKey) return 'noop';
 
   try {
-    await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${PARTNER_LEDGER_LOCK_NAMESPACE}), hashtext(${attribution.saleId}))::text AS lock_acquired`;
+    return await prisma.$transaction(async (tx): Promise<ReversalOutcome> => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${PARTNER_LEDGER_LOCK_NAMESPACE}), hashtext(${refKey}))::text AS lock_acquired`;
 
+      const attribution = await findAttributionTx(tx, {
+        paymentIntentId: input.paymentIntentId ?? null,
+        subscriptionId: input.subscriptionId ?? null,
+      });
+      if (!attribution) return 'attribution-missing';
+      if (!isSupportedCurrency(attribution.currency)) return 'noop';
+
+      const prevTarget = clampInt(attribution.reversedCents, 0, attribution.baseCents);
+      const target = clampInt(input.targetReversedCents, 0, attribution.baseCents);
+      if (target <= prevTarget) return 'noop';
+
+      const idempotencyKey = reversalKey(attribution.saleId, input.discriminator);
       const already = await tx.partnerCommissionEntry.findUnique({
         where: { idempotencyKey },
         select: { id: true },
       });
-      if (already) return;
+      if (already) return 'noop';
 
-      if (reverseAmount > 0) {
-        await tx.partnerCommissionEntry.create({
-          data: {
-            partnerId: attribution.partnerId,
-            attributionId: attribution.id,
-            kind: 'REVERSAL',
-            state: 'AVAILABLE',
-            amountCents: -reverseAmount,
-            currency: attribution.currency,
-            idempotencyKey,
-            reason: input.reason.slice(0, 255),
-          },
-        });
-      }
+      const commissionBefore = applyRateBps(attribution.baseCents - prevTarget, attribution.commissionRateBps);
+      const commissionAfter = applyRateBps(attribution.baseCents - target, attribution.commissionRateBps);
+      const delta = commissionBefore - commissionAfter;
+
+      await tx.partnerCommissionEntry.create({
+        data: {
+          partnerId: attribution.partnerId,
+          attributionId: attribution.id,
+          kind: 'REVERSAL',
+          state: 'AVAILABLE',
+          amountCents: -delta,
+          currency: attribution.currency,
+          idempotencyKey,
+          reversalBaseCents: target - prevTarget,
+          reason: input.reason.slice(0, 255),
+        },
+      });
 
       await tx.partnerAttribution.update({
         where: { id: attribution.id },
         data: {
           reversedCents: target,
-          status: fullyReversed ? 'REVERSED' : 'VALID',
+          status: target >= attribution.baseCents ? 'REVERSED' : 'VALID',
         },
       });
 
-      // Una rettifica sopraggiunta su un payout in elaborazione richiede verifica admin.
-      if (attribution.partnerId) {
-        await tx.partnerPayout.updateMany({
-          where: { partnerId: attribution.partnerId, status: { in: ['REQUESTED', 'PROCESSING'] } },
-          data: { verificationRequired: true },
-        });
-      }
+      // Una rettifica sopraggiunta su un payout aperto richiede verifica admin.
+      await tx.partnerPayout.updateMany({
+        where: { partnerId: attribution.partnerId, status: { in: ['REQUESTED', 'PROCESSING'] } },
+        data: { verificationRequired: true },
+      });
+
+      return 'applied';
     });
   } catch (err) {
     console.error('[partner:attribution] applyAttributionReversal failed', safeMsg(err));
@@ -335,54 +375,70 @@ export async function restoreAttributionReversal(input: {
   subscriptionId?: string | null;
   discriminator: string;
   reason: string;
-}): Promise<void> {
-  if (!isDatabaseConfigured()) return;
-  const attribution = await findAttribution({
-    paymentIntentId: input.paymentIntentId ?? null,
-    subscriptionId: input.subscriptionId ?? null,
-  });
-  if (!attribution) return;
-
-  const openKey = reversalKey(attribution.saleId, input.discriminator);
-  const restoreKey = `${openKey}:restore`;
+}): Promise<ReversalOutcome> {
+  if (!isDatabaseConfigured()) return 'db-unavailable';
+  const refKey = input.paymentIntentId ?? input.subscriptionId ?? null;
+  if (!refKey) return 'noop';
 
   try {
-    await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${PARTNER_LEDGER_LOCK_NAMESPACE}), hashtext(${attribution.saleId}))::text AS lock_acquired`;
+    return await prisma.$transaction(async (tx): Promise<ReversalOutcome> => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${PARTNER_LEDGER_LOCK_NAMESPACE}), hashtext(${refKey}))::text AS lock_acquired`;
 
-      const open = await tx.partnerCommissionEntry.findUnique({
-        where: { idempotencyKey: openKey },
-        select: { amountCents: true },
+      const attribution = await findAttributionTx(tx, {
+        paymentIntentId: input.paymentIntentId ?? null,
+        subscriptionId: input.subscriptionId ?? null,
       });
-      if (!open) return;
+      if (!attribution) return 'attribution-missing';
+
+      const openKey = reversalKey(attribution.saleId, input.discriminator);
+      const restoreKey = `${openKey}:restore`;
       const alreadyRestored = await tx.partnerCommissionEntry.findUnique({
         where: { idempotencyKey: restoreKey },
         select: { id: true },
       });
-      if (alreadyRestored) return;
+      if (alreadyRestored) return 'noop';
 
-      const reversedBase = Math.abs(open.amountCents);
-      // Riporta la base rettificata allo stato precedente alla contestazione.
-      const restoredBase = Math.min(reversedBase, attribution.reversedCents);
+      const open = await tx.partnerCommissionEntry.findUnique({
+        where: { idempotencyKey: openKey },
+        select: { reversalBaseCents: true },
+      });
+      if (!open) return 'noop';
 
+      const restoredBase = clampInt(open.reversalBaseCents ?? 0, 0, attribution.reversedCents);
+      if (restoredBase <= 0) return 'noop';
+      const newTarget = clampInt(attribution.reversedCents - restoredBase, 0, attribution.baseCents);
+
+      // Differenza tra commissione corrente e commissione ricalcolata: il
+      // ripristino riporta volume, punti e commissione allo stato corretto.
+      const commissionBefore = applyRateBps(
+        attribution.baseCents - attribution.reversedCents,
+        attribution.commissionRateBps,
+      );
+      const commissionAfter = applyRateBps(attribution.baseCents - newTarget, attribution.commissionRateBps);
+      const delta = commissionAfter - commissionBefore;
+
+      // La voce è sempre registrata (anche a importo 0): funge da marcatore di
+      // idempotenza, evitando doppi ripristini in caso di replay del webhook.
       await tx.partnerCommissionEntry.create({
         data: {
           partnerId: attribution.partnerId,
           attributionId: attribution.id,
           kind: 'REVERSAL',
           state: 'AVAILABLE',
-          amountCents: reversedBase,
+          amountCents: delta,
           currency: attribution.currency,
           idempotencyKey: restoreKey,
+          reversalBaseCents: -restoredBase,
           reason: input.reason.slice(0, 255),
         },
       });
 
-      const newReversed = Math.max(attribution.reversedCents - restoredBase, 0);
       await tx.partnerAttribution.update({
         where: { id: attribution.id },
-        data: { reversedCents: newReversed, status: 'VALID' },
+        data: { reversedCents: newTarget, status: 'VALID' },
       });
+
+      return 'applied';
     });
   } catch (err) {
     console.error('[partner:attribution] restoreAttributionReversal failed', safeMsg(err));
@@ -390,47 +446,33 @@ export async function restoreAttributionReversal(input: {
   }
 }
 
-async function findAttribution(ref: {
-  paymentIntentId: string | null;
-  subscriptionId: string | null;
-}): Promise<{
-  id: string;
-  partnerId: string;
-  saleId: string;
-  baseCents: number;
-  reversedCents: number;
-  commissionRateBps: number;
-  currency: string;
-} | null> {
+async function findAttributionTx(
+  tx: Prisma.TransactionClient,
+  ref: { paymentIntentId: string | null; subscriptionId: string | null },
+): Promise<AttributionSnapshot | null> {
+  const select = {
+    id: true,
+    partnerId: true,
+    saleId: true,
+    baseCents: true,
+    reversedCents: true,
+    commissionCents: true,
+    commissionRateBps: true,
+    currency: true,
+  } as const;
   if (ref.paymentIntentId) {
-    const found = await prisma.partnerAttribution.findFirst({
+    const found = await tx.partnerAttribution.findFirst({
       where: { stripePaymentIntentId: ref.paymentIntentId },
       orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        partnerId: true,
-        saleId: true,
-        baseCents: true,
-        reversedCents: true,
-        commissionRateBps: true,
-        currency: true,
-      },
+      select,
     });
     if (found) return found;
   }
   if (ref.subscriptionId) {
-    return prisma.partnerAttribution.findFirst({
+    return tx.partnerAttribution.findFirst({
       where: { stripeSubscriptionId: ref.subscriptionId },
       orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        partnerId: true,
-        saleId: true,
-        baseCents: true,
-        reversedCents: true,
-        commissionRateBps: true,
-        currency: true,
-      },
+      select,
     });
   }
   return null;
@@ -575,22 +617,145 @@ export async function settlePayoutLedger(
 // Coda di recupero
 // ---------------------------------------------------------------------------
 
-export interface PartnerJobPayload {
-  kind: 'ATTRIBUTION' | 'REVERSAL';
-  [key: string]: unknown;
+/**
+ * Payload REPRODUCIBILE di un lavoro di attribuzione: contiene tutti i valori
+ * necessari a rieseguire `attributeSale` senza dipendere da una nuova chiamata
+ * Stripe. Il timestamp è serializzato come ISO string.
+ */
+export interface SerializableAttributeSaleInput {
+  sourceType: PartnerSaleSource;
+  saleRawId: string;
+  partnerId: string;
+  productSlug: string;
+  buyerEmail: string | null;
+  amountPaidCents: number;
+  taxCents: number;
+  currency: string;
+  referredAtIso: string | null;
+  stripeCheckoutSessionId: string | null;
+  stripePaymentIntentId: string | null;
+  stripeSubscriptionId: string | null;
+  stripeInvoiceId: string | null;
 }
+
+/** Payload riproducibile di un lavoro di rettifica. */
+export interface SerializableReversalInput {
+  paymentIntentId: string | null;
+  subscriptionId: string | null;
+  targetReversedCents: number;
+  discriminator: string;
+  reason: string;
+}
+
+export type PartnerJobKind = 'ATTRIBUTION' | 'REVERSAL';
+export type SerializablePartnerJobPayload = SerializableAttributeSaleInput | SerializableReversalInput;
+
+/** Numero massimo di tentativi prima che un lavoro richieda riconciliazione manuale. */
+export const PARTNER_JOB_MAX_ATTEMPTS = 6;
 
 /** Accoda un lavoro Partner per l'elaborazione recuperabile (best-effort). */
 export async function enqueuePartnerJob(
-  kind: PartnerJobPayload['kind'],
-  payload: Prisma.InputJsonValue,
+  kind: PartnerJobKind,
+  payload: SerializablePartnerJobPayload,
 ): Promise<void> {
   if (!isDatabaseConfigured()) return;
   try {
-    await prisma.partnerJob.create({ data: { kind, payload, status: 'PENDING' } });
+    await prisma.partnerJob.create({
+      data: { kind, payload: payload as unknown as Prisma.InputJsonValue, status: 'PENDING' },
+    });
   } catch (err) {
     console.error('[partner:jobs] enqueue failed', safeMsg(err));
   }
+}
+
+export interface PartnerJobRunSummary {
+  processed: number;
+  failed: number;
+  pending: number;
+}
+
+/**
+ * Recupera ed elabora i lavori Partner in attesa (o falliti con tentativi
+ * residui). Idempotente: gli handler sottostanti usano chiavi unique, quindi
+ * un replay non duplica accrediti o rettifiche. Non effettua polling: va
+ * invocata manualmente (riconciliazione amministrativa) o in un cron esplicito.
+ * Nessun evento economico viene eliminato: i lavori esauriti restano FAILED
+ * per l'ispezione dell'amministratore.
+ */
+export async function processPartnerJobs(limit = 25): Promise<PartnerJobRunSummary> {
+  if (!isDatabaseConfigured()) return { processed: 0, failed: 0, pending: 0 };
+
+  const jobs = await prisma.partnerJob.findMany({
+    where: { status: { in: ['PENDING', 'FAILED'] }, attempts: { lt: PARTNER_JOB_MAX_ATTEMPTS } },
+    orderBy: { createdAt: 'asc' },
+    take: Math.max(1, Math.min(limit, 200)),
+    select: { id: true, kind: true, payload: true },
+  });
+
+  let processed = 0;
+  let failed = 0;
+  for (const job of jobs) {
+    try {
+      await runPartnerJob(job.kind, job.payload);
+      await prisma.partnerJob.update({
+        where: { id: job.id },
+        data: { status: 'DONE', lastError: null, attempts: { increment: 1 } },
+      });
+      processed += 1;
+    } catch (err) {
+      await prisma.partnerJob
+        .update({
+          where: { id: job.id },
+          data: { status: 'FAILED', lastError: safeMsg(err).slice(0, 1000), attempts: { increment: 1 } },
+        })
+        .catch(() => undefined);
+      failed += 1;
+    }
+  }
+
+  const pending = await prisma.partnerJob.count({
+    where: { status: { in: ['PENDING', 'FAILED'] }, attempts: { lt: PARTNER_JOB_MAX_ATTEMPTS } },
+  });
+  return { processed, failed, pending };
+}
+
+async function runPartnerJob(kind: string, payload: Prisma.JsonValue): Promise<void> {
+  if (kind === 'ATTRIBUTION') {
+    const input = payload as unknown as SerializableAttributeSaleInput;
+    await attributeSale({
+      sourceType: input.sourceType,
+      saleRawId: input.saleRawId,
+      partnerId: input.partnerId,
+      productSlug: input.productSlug,
+      buyerEmail: input.buyerEmail,
+      amountPaidCents: input.amountPaidCents,
+      taxCents: input.taxCents,
+      currency: input.currency,
+      referredAt: input.referredAtIso ? new Date(input.referredAtIso) : null,
+      stripeCheckoutSessionId: input.stripeCheckoutSessionId,
+      stripePaymentIntentId: input.stripePaymentIntentId,
+      stripeSubscriptionId: input.stripeSubscriptionId,
+      stripeInvoiceId: input.stripeInvoiceId,
+    });
+    return;
+  }
+  if (kind === 'REVERSAL') {
+    const input = payload as unknown as SerializableReversalInput;
+    const outcome = await applyAttributionReversal({
+      paymentIntentId: input.paymentIntentId,
+      subscriptionId: input.subscriptionId,
+      targetReversedCents: input.targetReversedCents,
+      discriminator: input.discriminator,
+      reason: input.reason,
+    });
+    if (outcome === 'attribution-missing') {
+      // Vendita non ancora attribuita (webhook fuori ordine): mantieni il
+      // lavoro in coda per un nuovo tentativo, senza perdere la rettifica.
+      throw new Error('attribution-missing');
+    }
+    return;
+  }
+  throw new Error(`unsupported partner job kind: ${kind}`);
 }
 
 // ---------------------------------------------------------------------------
