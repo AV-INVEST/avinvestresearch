@@ -61,9 +61,63 @@ function isStripeMissingResource(err: unknown): boolean {
   return e.code === 'resource_missing' || e.statusCode === 404;
 }
 
-/** Hash stabile e corto dell'email, usato nelle chiavi di idempotenza Stripe. */
-function emailHash(email: string): string {
-  return createHash('sha256').update(email).digest('hex').slice(0, 16);
+/** Numero massimo di pagine Stripe consultate (evita scansioni storiche illimitate). */
+const MAX_SESSION_LIST_PAGES = 5;
+
+/**
+ * Elenca TUTTE le sessioni di checkout APERTE del cliente (per email), seguendo
+ * la paginazione a cursore documentata da Stripe (`has_more` / `starting_after`)
+ * entro un numero massimo di pagine. L'email è l'unico filtro disponibile lato
+ * API: l'identificazione certa di utente ed evento avviene poi, lato server,
+ * tramite i metadata firmati della sessione.
+ */
+async function listOpenSessionsForEmail(
+  stripe: Stripe,
+  userEmail: string,
+): Promise<Stripe.Checkout.Session[]> {
+  const out: Stripe.Checkout.Session[] = [];
+  let startingAfter: string | undefined;
+  for (let page = 0; page < MAX_SESSION_LIST_PAGES; page += 1) {
+    const listed = await stripe.checkout.sessions.list({
+      customer_details: { email: userEmail },
+      status: 'open',
+      limit: 100,
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    });
+    const data = Array.isArray(listed.data) ? listed.data : [];
+    out.push(...data);
+    if (!listed.has_more || data.length === 0) break;
+    startingAfter = data[data.length - 1].id;
+  }
+  return out;
+}
+
+/** Serializzazione canonica (chiavi ordinate, senza `undefined`) dei parametri. */
+function canonicalize(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return '[' + value.map(canonicalize).join(',') + ']';
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return '{' + entries.map(([k, v]) => JSON.stringify(k) + ':' + canonicalize(v)).join(',') + '}';
+}
+
+/**
+ * Chiave di idempotenza DERIVATA dai parametri REALI della richiesta e dalla
+ * generazione delle sessioni esistenti. È una funzione pura di ciò che viene
+ * inviato a Stripe: se due richieste condividono la chiave allora condividono
+ * anche i parametri, quindi Stripe non può restituire un errore di idempotenza
+ * (parametri divergenti sulla stessa chiave). La generazione cambia quando
+ * l'insieme delle sessioni esistenti cambia, così un nuovo tentativo legittimo
+ * usa una chiave distinta e non può riottenere una sessione già scaduta tramite
+ * una risposta idempotente precedente.
+ */
+function idempotencyKeyFor(prefix: string, params: unknown, generation: string): string {
+  const digest = createHash('sha256')
+    .update(canonicalize({ params, generation }))
+    .digest('hex')
+    .slice(0, 40);
+  return `${prefix}:${digest}`;
 }
 
 /** Impronta stabile dell'attribuzione Partner, usata per confrontare le sessioni. */
@@ -79,20 +133,35 @@ function sessionPartnerId(session: Stripe.Checkout.Session): string {
 
 type SessionDecision =
   | { kind: 'reuse'; url: string; sessionId: string }
-  | { kind: 'create' }
+  | { kind: 'create'; generation: string }
   | { kind: 'blocked' }
   | { kind: 'error' };
 
 /**
- * Confronta l'attribuzione Partner EFFETTIVA (calcolata lato server) con i
- * metadata firmati delle sessioni candidate e decide:
+ * Marcatore di "generazione" delle sessioni candidate: digest stabile
+ * dell'insieme delle sessioni già esistenti per (utente, evento). Cambia solo
+ * quando l'insieme cambia (una sessione viene creata o rimossa), così la chiave
+ * di idempotenza resta stabile tra retry identici ma non può far riemergere una
+ * sessione già scaduta tramite una risposta idempotente precedente.
+ */
+function sessionGeneration(sessions: Stripe.Checkout.Session[]): string {
+  const ids = sessions.map((s) => s.id).sort();
+  if (ids.length === 0) return 'none';
+  return createHash('sha256').update(ids.join(',')).digest('hex').slice(0, 16);
+}
+
+/**
+ * Esamina TUTTE le sessioni candidate PRIMA di decidere, confrontando
+ * l'attribuzione Partner EFFETTIVA (calcolata lato server) con i metadata
+ * firmati di ogni sessione:
  *
- * - OPEN con attribuzione identica: riutilizzata;
- * - OPEN con attribuzione differente: fatta scadere PRIMA di crearne una nuova,
- *   così non restano sessioni contemporaneamente pagabili;
- * - EXPIRED: si procede con una nuova sessione;
- * - COMPLETE (pagamento avviato/completato): non invalidata, nessun secondo pagamento;
- * - errore o stato incerto: interruzione in sicurezza, senza creare sessioni.
+ * - COMPLETE (pagamento avviato/completato): impedisce un nuovo pagamento
+ *   duplicato; le eventuali sessioni aperte residue vengono fatte scadere.
+ * - OPEN compatibile (stessa attribuzione, URL presente): è la sola sessione
+ *   pagabile riutilizzata; ogni ALTRA sessione aperta viene fatta scadere, così
+ *   non ne restano due contemporaneamente pagabili.
+ * - EXPIRED: ignorata.
+ * - stato inatteso o errore in scadenza: interruzione in sicurezza (fail-closed).
  *
  * Il confronto avviene sull'identificativo Partner, non sul timestamp del
  * referral: un'attribuzione invariata non causa sostituzioni inutili.
@@ -102,13 +171,16 @@ async function decideEventSessions(
   sessions: Stripe.Checkout.Session[],
   effectivePartnerId: string,
 ): Promise<SessionDecision> {
+  let reusable: Stripe.Checkout.Session | null = null;
+  const open: Stripe.Checkout.Session[] = [];
+  let blocked = false;
+
   for (const session of sessions) {
     if (session.status === 'complete') {
-      return { kind: 'blocked' };
-    }
-    if (session.status === 'expired') {
+      blocked = true;
       continue;
     }
+    if (session.status === 'expired') continue;
     if (session.status !== 'open') {
       console.error('[stripe:live-event-checkout] stato sessione inatteso', {
         sessionId: session.id,
@@ -116,11 +188,33 @@ async function decideEventSessions(
       });
       return { kind: 'error' };
     }
-    if (sessionPartnerId(session) === effectivePartnerId && session.url) {
-      return { kind: 'reuse', url: session.url, sessionId: session.id };
+    open.push(session);
+  }
+
+  if (blocked) {
+    // Pagamento già avviato: non se ne crea un secondo; le sessioni aperte
+    // residue vengono invalidate in modo best-effort.
+    for (const session of open) {
+      try {
+        await stripe.checkout.sessions.expire(session.id);
+      } catch (err) {
+        console.warn('[stripe:live-event-checkout] scadenza sessione residua non riuscita', err);
+      }
     }
-    // Attribuzione differente (o URL assente): la sessione aperta non è più
-    // coerente e va fatta scadere prima di crearne una nuova.
+    return { kind: 'blocked' };
+  }
+
+  for (const session of open) {
+    const compatible =
+      sessionPartnerId(session) === effectivePartnerId &&
+      typeof session.url === 'string' &&
+      session.url.length > 0;
+    if (compatible && !reusable) {
+      reusable = session;
+      continue;
+    }
+    // Sessione non riutilizzabile (attribuzione diversa, URL assente o duplicato
+    // pagabile): va fatta scadere prima di crearne una nuova.
     try {
       await stripe.checkout.sessions.expire(session.id);
     } catch (err) {
@@ -128,7 +222,11 @@ async function decideEventSessions(
       return { kind: 'error' };
     }
   }
-  return { kind: 'create' };
+
+  if (reusable) {
+    return { kind: 'reuse', url: reusable.url as string, sessionId: reusable.id };
+  }
+  return { kind: 'create', generation: sessionGeneration(sessions) };
 }
 
 /**
@@ -408,12 +506,17 @@ async function handle(req: Request): Promise<Response> {
 
         const effectivePartnerId = partnerIdFingerprint(partnerRef);
 
-        // Verifica lo stato REALE delle sessioni precedenti solo se il biglietto
-        // è ancora in attesa. Un biglietto rimborsato/fallito può essere
-        // riacquistato senza riusare la sessione precedente.
-        if (existing?.status === 'pending' && existing.checkoutSessionId) {
-          const candidateSessions: Stripe.Checkout.Session[] = [];
+        // Sessioni candidate: TUTTE le sessioni aperte del cliente su Stripe
+        // identificate dai metadata server-side per questo evento, PIÙ
+        // l'eventuale sessione registrata localmente (anche se non più aperta).
+        // Così vengono intercettate anche le sessioni rimaste prive di
+        // persistenza locale, senza mai toccare sessioni di altri utenti o eventi.
+        // Un biglietto rimborsato/fallito NON viene considerato: può essere
+        // riacquistato senza riusare la sua sessione precedente.
+        const candidateSessions: Stripe.Checkout.Session[] = [];
+        const seenSessionIds = new Set<string>();
 
+        if (existing?.status === 'pending' && existing.checkoutSessionId) {
           let previous: Stripe.Checkout.Session | null = null;
           try {
             previous = await stripe.checkout.sessions.retrieve(existing.checkoutSessionId);
@@ -434,76 +537,93 @@ async function handle(req: Request): Promise<Response> {
               return { kind: 'processing' };
             }
             candidateSessions.push(previous);
+            seenSessionIds.add(previous.id);
           }
-
-          // Verifica TUTTE le sessioni aperte del cliente per questo evento (non
-          // soltanto l'ultima registrata): così non restano sessioni
-          // contemporaneamente pagabili, anche se non più tracciate dal biglietto.
-          try {
-            const listed = await stripe.checkout.sessions.list({
-              customer_details: { email: userEmail },
-              status: 'open',
-              limit: 100,
-            });
-            for (const listedSession of listed.data) {
-              if (listedSession.metadata?.live_event_id !== event.id) continue;
-              if (!candidateSessions.some((c) => c.id === listedSession.id)) {
-                candidateSessions.push(listedSession);
-              }
-            }
-          } catch (err) {
-            console.error('[stripe:live-event-checkout] elenco sessioni aperte non riuscito', err);
-            return { kind: 'stripe_error' };
-          }
-
-          const decision = await decideEventSessions(stripe, candidateSessions, effectivePartnerId);
-          if (decision.kind === 'reuse') {
-            return { kind: 'reused', url: decision.url, sessionId: decision.sessionId };
-          }
-          if (decision.kind === 'blocked') {
-            return { kind: 'processing' };
-          }
-          if (decision.kind === 'error') {
-            return { kind: 'stripe_error' };
-          }
-          // 'create': si procede con una nuova sessione.
         }
 
+        // Verifica TUTTE le sessioni aperte del cliente per questo evento (non
+        // soltanto l'ultima registrata, con paginazione completa): così non
+        // restano sessioni contemporaneamente pagabili, anche se non più
+        // tracciate dal biglietto.
+        try {
+          const listed = await listOpenSessionsForEmail(stripe, userEmail);
+          for (const listedSession of listed) {
+            if (listedSession.metadata?.live_event_id !== event.id) continue;
+            if (seenSessionIds.has(listedSession.id)) continue;
+            seenSessionIds.add(listedSession.id);
+            candidateSessions.push(listedSession);
+          }
+        } catch (err) {
+          console.error('[stripe:live-event-checkout] elenco sessioni aperte non riuscito', err);
+          return { kind: 'stripe_error' };
+        }
+
+        const decision = await decideEventSessions(stripe, candidateSessions, effectivePartnerId);
+        if (decision.kind === 'reuse') {
+          // La sessione riutilizzata potrebbe non essere (più) tracciata
+          // localmente (es. errore di scrittura al primo tentativo): la
+          // registriamo ora. L'upsert è idempotente e non sovrascrive un
+          // biglietto già valido.
+          if (existing?.checkoutSessionId !== decision.sessionId) {
+            await upsertPendingLiveEventTicket(
+              {
+                eventId: event.id,
+                userEmail,
+                checkoutSessionId: decision.sessionId,
+                amountTotal: event.priceAmount,
+                currency: event.currency,
+                consentTermsVersion,
+                consentAcceptedAt,
+              },
+              tx,
+            );
+          }
+          return { kind: 'reused', url: decision.url, sessionId: decision.sessionId };
+        }
+        if (decision.kind === 'blocked') {
+          return { kind: 'processing' };
+        }
+        if (decision.kind === 'error') {
+          return { kind: 'stripe_error' };
+        }
+        // 'create': si procede con una nuova sessione.
+
+        const createParams: Stripe.Checkout.SessionCreateParams = {
+          mode: 'payment',
+          submit_type: 'pay',
+          customer_email: userEmail,
+          line_items: [{ price: priceId, quantity: 1 }],
+          metadata: {
+            live_event_id: event.id,
+            user_email: userEmail,
+            consent_terms_v: consentTermsVersion,
+            consent_at: consentAcceptedAt.toISOString(),
+            ...(partnerRef
+              ? {
+                  partner_id: partnerRef.partnerId,
+                  partner_code: partnerRef.partnerCode,
+                  partner_ref_at: partnerRef.referredAt.toISOString(),
+                }
+              : {}),
+          },
+          success_url: successUrl.toString() + '&session_id={CHECKOUT_SESSION_ID}',
+          cancel_url: cancelUrl.toString(),
+          billing_address_collection: 'auto',
+          allow_promotion_codes: true,
+        };
         let checkoutSession: Stripe.Checkout.Session;
         try {
-          checkoutSession = await stripe.checkout.sessions.create(
-            {
-              mode: 'payment',
-              submit_type: 'pay',
-              customer_email: userEmail,
-              line_items: [{ price: priceId, quantity: 1 }],
-              metadata: {
-                live_event_id: event.id,
-                user_email: userEmail,
-                consent_terms_v: consentTermsVersion,
-                consent_at: consentAcceptedAt.toISOString(),
-                ...(partnerRef
-                  ? {
-                      partner_id: partnerRef.partnerId,
-                      partner_code: partnerRef.partnerCode,
-                      partner_ref_at: partnerRef.referredAt.toISOString(),
-                    }
-                  : {}),
-              },
-              success_url: successUrl.toString() + '&session_id={CHECKOUT_SESSION_ID}',
-              cancel_url: cancelUrl.toString(),
-              billing_address_collection: 'auto',
-              allow_promotion_codes: true,
-            },
-            {
-              // Idempotenza: una ritentata della stessa richiesta non crea una
-              // seconda sessione. La chiave cambia quando si sostituisce una
-              // sessione diversa, così un nuovo tentativo legittimo resta possibile.
-              idempotencyKey: `live-event-checkout:${event.id}:${emailHash(userEmail)}:${
-                existing?.checkoutSessionId ?? 'first'
-              }`,
-            },
-          );
+          checkoutSession = await stripe.checkout.sessions.create(createParams, {
+            // Idempotenza: chiave derivata dai parametri reali inviati e dalla
+            // generazione delle sessioni esistenti. Una ritentata identica non
+            // crea una seconda sessione; un tentativo legittimo usa una chiave
+            // distinta e non può riottenere una sessione già scaduta.
+            idempotencyKey: idempotencyKeyFor(
+              `live-event-checkout:${event.id}`,
+              createParams,
+              decision.generation,
+            ),
+          });
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Errore Stripe';
           console.error('[stripe:live-event-checkout] creazione sessione fallita', message);

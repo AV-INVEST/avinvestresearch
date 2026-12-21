@@ -176,6 +176,7 @@ const store = {
 const counters = {
   sessionCreate: 0,
   sessionExpire: 0,
+  sessionList: 0,
   pricesRetrieve: 0,
   purchaseCreate: 0,
   ticketUpsert: 0,
@@ -318,6 +319,28 @@ const prisma = {
 };
 
 // ---------- finto Stripe ----------
+// Confronto canonico dei parametri (chiavi ordinate) usato per riprodurre il
+// comportamento REALE di Stripe: una Idempotency-Key riusata con parametri
+// diversi genera un errore `idempotency_error`.
+function canonical(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+  const entries = Object.entries(value)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return '{' + entries.map(([k, v]) => JSON.stringify(k) + ':' + canonical(v)).join(',') + '}';
+}
+
+function idempotencyError() {
+  const e = new Error(
+    'Keys for idempotent requests can only be used with the same parameters they were first used with.',
+  );
+  e.type = 'idempotency_error';
+  e.code = 'idempotency_key_in_use';
+  e.statusCode = 400;
+  return e;
+}
+
 const stripe = {
   prices: {
     async retrieve(id) {
@@ -352,25 +375,42 @@ const stripe = {
           e.statusCode = 404;
           throw e;
         }
+        if (s.status !== 'open') {
+          const e = new Error('Only open sessions can be expired.');
+          e.type = 'StripeInvalidRequestError';
+          e.code = 'session_not_open';
+          e.statusCode = 400;
+          throw e;
+        }
         s.status = 'expired';
         expiredSessions.push(id);
         return s;
       },
       async list(params = {}) {
+        counters.sessionList++;
         const email = params.customer_details?.email;
         const status = params.status;
         const limit = typeof params.limit === 'number' ? params.limit : 100;
-        const data = [...sessions.values()].filter((s) => {
+        // Stripe elenca dal più recente al più vecchio.
+        let data = [...sessions.values()].reverse().filter((s) => {
           if (email && s.customer_email !== email) return false;
           if (status && s.status !== status) return false;
           return true;
         });
-        return { object: 'list', data: data.slice(0, limit), has_more: data.length > limit };
+        if (params.starting_after) {
+          const idx = data.findIndex((s) => s.id === params.starting_after);
+          data = idx >= 0 ? data.slice(idx + 1) : [];
+        }
+        const page = data.slice(0, limit);
+        return { object: 'list', data: page, has_more: data.length > limit };
       },
       async create(params, opts) {
         if (opts && opts.idempotencyKey) {
           const cached = idempotency.get(opts.idempotencyKey);
-          if (cached) return cached;
+          if (cached) {
+            if (canonical(cached.params) !== canonical(params)) throw idempotencyError();
+            return cached.session;
+          }
         }
         if (hooks.sessionCreateErrorOnce) {
           hooks.sessionCreateErrorOnce = false;
@@ -396,7 +436,7 @@ const stripe = {
         };
         sessions.set(id, session);
         createdSessions.push({ params, opts, session });
-        if (opts && opts.idempotencyKey) idempotency.set(opts.idempotencyKey, session);
+        if (opts && opts.idempotencyKey) idempotency.set(opts.idempotencyKey, { params, session });
         return session;
       },
     },
@@ -446,6 +486,7 @@ function reset() {
   sessionSeq = 0;
   counters.sessionCreate = 0;
   counters.sessionExpire = 0;
+  counters.sessionList = 0;
   counters.pricesRetrieve = 0;
   counters.purchaseCreate = 0;
   counters.ticketUpsert = 0;
@@ -499,6 +540,10 @@ function partnerMeta(partnerId, partnerCode) {
     partner_code: partnerCode,
     partner_ref_at: new Date().toISOString(),
   };
+}
+// Metadata di consenso come li scrive la route per i prodotti digitali.
+function consentMeta() {
+  return { consent_terms_v: 'v1', consent_digital_withdrawal_v: 'v1' };
 }
 
 // --- seed dati dominio ---
@@ -1030,6 +1075,191 @@ console.log('\n=== R. Regressioni ===');
   reset();
   await productPost(productRequest({ slug: 'foundations' }));
   check('R7 managed_payments abilitato', lastCreated().params.managed_payments?.enabled === true);
+}
+
+// ==================================================================
+// X. CRITICITÀ RESIDUE (scansione completa, idempotenza, paginazione)
+// ==================================================================
+console.log('\n=== X. Criticità residue ===');
+
+// X1 — più sessioni aperte per (utente, prodotto): solo una compatibile riusata
+{
+  reset();
+  seedProgramOpen();
+  seedPartner('pa', 'PARTNERA');
+  seedPartner('pb', 'PARTNERB');
+  makeSession({ id: 'cs_pa', metadata: { user_email: USER, product_slug: 'market-lens', ...consentMeta(), ...partnerMeta('pa', 'PARTNERA') } });
+  makeSession({ id: 'cs_pb1', metadata: { user_email: USER, product_slug: 'market-lens', ...consentMeta(), ...partnerMeta('pb', 'PARTNERB') } });
+  makeSession({ id: 'cs_pb2', metadata: { user_email: USER, product_slug: 'market-lens', ...consentMeta(), ...partnerMeta('pb', 'PARTNERB') } });
+  const r = await productPost(productRequest({ slug: 'market-lens', partnerCode: 'PARTNERA' }));
+  const b = await r.json();
+  check('X1 riusa l\'unica sessione compatibile', r.status === 200 && b.reused === true && b.sessionId === 'cs_pa');
+  check('X1 le altre sessioni aperte vengono fatte scadere', sessions.get('cs_pb1').status === 'expired' && sessions.get('cs_pb2').status === 'expired');
+  check('X1 nessuna nuova sessione pagabile', createdSessions.length === 0);
+}
+
+// X2 — sessione completata + sessione aperta: nessun secondo pagamento, aperta scaduta
+{
+  reset();
+  seedPendingPurchase({ checkoutSessionId: 'cs_done' });
+  makeSession({ id: 'cs_done', status: 'complete', url: null, metadata: { user_email: USER, product_slug: 'market-lens' } });
+  makeSession({ id: 'cs_openx', metadata: { user_email: USER, product_slug: 'market-lens' } });
+  const r = await productPost(productRequest({ slug: 'market-lens' }));
+  check('X2 completata -> 409 blocked', r.status === 409);
+  check('X2 aperta residua scaduta', sessions.get('cs_openx').status === 'expired');
+  check('X2 nessuna nuova sessione', createdSessions.length === 0);
+}
+
+// X3 — sessione precedente scaduta -> riacquisto legittimo (nuova sessione)
+{
+  reset();
+  seedPendingPurchase({ checkoutSessionId: 'cs_exp' });
+  makeSession({ id: 'cs_exp', status: 'expired', metadata: { user_email: USER, product_slug: 'market-lens' } });
+  const r = await productPost(productRequest({ slug: 'market-lens' }));
+  check('X3 sessione scaduta -> nuova sessione creata', r.status === 200 && createdSessions.length === 1);
+  check('X3 la sessione scaduta non viene riusata', lastCreated().session.id !== 'cs_exp');
+}
+
+// X4 — nessun tocco a sessioni di altri utenti o altri prodotti
+{
+  reset();
+  makeSession({ id: 'cs_other_user', customer_email: 'altro@example.com', metadata: { user_email: 'altro@example.com', product_slug: 'market-lens' } });
+  makeSession({ id: 'cs_other_prod', metadata: { user_email: USER, product_slug: 'foundations' } });
+  const r = await productPost(productRequest({ slug: 'market-lens' }));
+  check('X4 sessione di altro utente non toccata', sessions.get('cs_other_user').status === 'open');
+  check('X4 sessione di altro prodotto non toccata', sessions.get('cs_other_prod').status === 'open');
+  check('X4 nuova sessione creata per il prodotto richiesto', r.status === 200 && createdSessions.length === 1);
+}
+
+// X5 — sessione aperta senza Customer Stripe associato -> riusata
+{
+  reset();
+  makeSession({ id: 'cs_nocust', customer: null, metadata: { user_email: USER, product_slug: 'market-lens', ...consentMeta() } });
+  const r = await productPost(productRequest({ slug: 'market-lens' }));
+  const b = await r.json();
+  check('X5 sessione senza Customer -> riutilizzata', r.status === 200 && b.reused === true && b.sessionId === 'cs_nocust');
+}
+
+// X6 — sessione orfana (senza persistenza locale) -> riusata e registrata
+{
+  reset();
+  makeSession({ id: 'cs_orphan', metadata: { user_email: USER, product_slug: 'market-lens', ...consentMeta() } });
+  const r = await productPost(productRequest({ slug: 'market-lens' }));
+  const b = await r.json();
+  check('X6 sessione senza persistenza locale -> riusata', b.reused === true && b.sessionId === 'cs_orphan');
+  check('X6 ora persistita localmente', store.purchase.length === 1 && store.purchase[0].checkoutSessionId === 'cs_orphan');
+}
+
+// X7 — pagamento in elaborazione (sessione completa con pagamento non ancora saldato)
+{
+  reset();
+  seedPendingPurchase({ checkoutSessionId: 'cs_proc' });
+  makeSession({ id: 'cs_proc', status: 'complete', payment_status: 'unpaid', url: null, metadata: { user_email: USER, product_slug: 'market-lens' } });
+  const r = await productPost(productRequest({ slug: 'market-lens' }));
+  check('X7 pagamento in elaborazione -> 409 blocked', r.status === 409);
+  check('X7 nessuna nuova sessione pagabile', createdSessions.length === 0);
+}
+
+// X8 — paginazione reale (has_more / starting_after): sessione compatibile oltre la prima pagina
+{
+  reset();
+  // La sessione compatibile è la più vecchia: finisce oltre la prima pagina.
+  makeSession({ id: 'cs_deep', metadata: { user_email: USER, product_slug: 'market-lens', ...consentMeta() } });
+  for (let i = 0; i < 120; i += 1) {
+    makeSession({ id: 'cs_fill_' + i, metadata: { user_email: USER, product_slug: 'foundations' } });
+  }
+  const r = await productPost(productRequest({ slug: 'market-lens' }));
+  const b = await r.json();
+  check('X8 trova la sessione compatibile oltre la prima pagina', r.status === 200 && b.reused === true && b.sessionId === 'cs_deep');
+  check('X8 è stata seguita la paginazione (>= 2 pagine)', counters.sessionList >= 2, 'list=' + counters.sessionList);
+}
+
+// X9 — nuove sottoscrizioni legittime dopo cessazione dell'abbonamento
+{
+  reset();
+  seedSubscription({ status: 'CANCELED', currentPeriodEnd: new Date(Date.now() - 3600_000) });
+  const r = await productPost(productRequest({ slug: 'research-club' }));
+  check('X9 abbonamento cessato -> nuovo checkout possibile', r.status === 200 && createdSessions.length === 1);
+}
+
+// X10 — chiavi di idempotenza distinte per tentativi con parametri diversi
+{
+  reset();
+  seedProgramOpen();
+  seedPartner('pa', 'PARTNERA');
+  seedPartner('pb', 'PARTNERB');
+  await productPost(productRequest({ slug: 'market-lens', partnerCode: 'PARTNERA' }));
+  await productPost(productRequest({ slug: 'market-lens', partnerCode: 'PARTNERB' }));
+  check('X10 due tentativi distinti -> due sessioni e chiavi diverse',
+    createdSessions.length === 2 && createdSessions[0].opts.idempotencyKey !== createdSessions[1].opts.idempotencyKey);
+}
+
+// X11 — mock Stripe: idempotenza reale (stessa chiave + parametri diversi -> errore)
+{
+  reset();
+  const key = 'unit_idem_key';
+  const p1 = { mode: 'payment', customer_email: USER, line_items: [{ price: 'price_x', quantity: 1 }] };
+  const s1 = await stripe.checkout.sessions.create(p1, { idempotencyKey: key });
+  const s1b = await stripe.checkout.sessions.create(p1, { idempotencyKey: key });
+  let diverged = false;
+  try {
+    await stripe.checkout.sessions.create({ ...p1, customer_email: 'altro@example.com' }, { idempotencyKey: key });
+  } catch (e) {
+    diverged = e.code === 'idempotency_key_in_use' && e.type === 'idempotency_error';
+  }
+  check('X11 mock: stessa chiave + stessi parametri -> stessa sessione', s1.id === s1b.id);
+  check('X11 mock: stessa chiave + parametri diversi -> idempotency_error', diverged);
+}
+
+// X12 — mock Stripe: expire rifiutato su sessione non aperta
+{
+  reset();
+  makeSession({ id: 'cs_notopen', status: 'complete', url: null });
+  let res = null;
+  try {
+    await stripe.checkout.sessions.expire('cs_notopen');
+  } catch (e) {
+    res = e.code;
+  }
+  check('X12 mock: expire su sessione non aperta -> session_not_open', res === 'session_not_open');
+}
+
+// X13 — Eventi Live: più sessioni aperte, una compatibile
+{
+  reset();
+  seedEvent('evt_1');
+  seedProgramOpen();
+  seedPartner('pa', 'PARTNERA');
+  seedPartner('pb', 'PARTNERB');
+  makeSession({ id: 'evt_pa', metadata: { live_event_id: 'evt_1', user_email: USER, ...partnerMeta('pa', 'PARTNERA') } });
+  makeSession({ id: 'evt_pb', metadata: { live_event_id: 'evt_1', user_email: USER, ...partnerMeta('pb', 'PARTNERB') } });
+  const r = await eventPost(eventRequest({ eventId: 'evt_1', partnerCode: 'PARTNERA' }));
+  const b = await r.json();
+  check('X13 riusa la sessione compatibile', b.reused === true && b.sessionId === 'evt_pa');
+  check('X13 l\'altra sessione aperta scade', sessions.get('evt_pb').status === 'expired');
+  check('X13 nessuna nuova sessione', createdSessions.length === 0);
+}
+
+// X14 — Eventi Live: sessione orfana (senza persistenza locale) -> riusata e registrata
+{
+  reset();
+  seedEvent('evt_1');
+  makeSession({ id: 'evt_orphan', metadata: { live_event_id: 'evt_1', user_email: USER } });
+  const r = await eventPost(eventRequest({ eventId: 'evt_1' }));
+  const b = await r.json();
+  check('X14 sessione orfana evento -> riusata', b.reused === true && b.sessionId === 'evt_orphan');
+  check('X14 biglietto persistito localmente', store.liveEventTicket.length === 1 && store.liveEventTicket[0].checkoutSessionId === 'evt_orphan');
+}
+
+// X15 — Eventi Live: nessun tocco a sessioni di altri eventi
+{
+  reset();
+  seedEvent('evt_1');
+  seedEvent('evt_2');
+  makeSession({ id: 'evt_other', metadata: { live_event_id: 'evt_2', user_email: USER } });
+  const r = await eventPost(eventRequest({ eventId: 'evt_1' }));
+  check('X15 sessione di altro evento non toccata', sessions.get('evt_other').status === 'open');
+  check('X15 nuova sessione per l\'evento richiesto', r.status === 200 && createdSessions.length === 1);
 }
 
 // ---------- riepilogo ----------

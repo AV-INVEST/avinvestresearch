@@ -29,6 +29,26 @@ function stripUndef(o) {
   return r;
 }
 
+// Serializzazione canonica dei parametri (chiavi ordinate, senza `undefined`),
+// usata per confrontare le richieste con la stessa chiave di idempotenza.
+function canonical(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+  const entries = Object.entries(value)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return '{' + entries.map(([k, v]) => JSON.stringify(k) + ':' + canonical(v)).join(',') + '}';
+}
+
+// Errore reale di idempotenza Stripe (riuso della chiave con parametri diversi).
+function idempotencyError() {
+  const e = new Error('Keys for idempotent requests can only be used with the same parameters they were first used with.');
+  e.code = 'idempotency_key_in_use';
+  e.type = 'idempotency_error';
+  e.statusCode = 400;
+  return e;
+}
+
 function matchWhere(rec, where) {
   if (!where) return true;
   for (const [k, v] of Object.entries(where)) {
@@ -101,6 +121,7 @@ const counters = {
   stripeEventCreate: 0,
   pricesRetrieve: 0,
   sessionCreate: 0,
+  sessionList: 0,
 };
 const hooks = {
   delayMs: 0,
@@ -297,20 +318,29 @@ const stripe = {
         return s;
       },
       async list(params = {}) {
+        counters.sessionList++;
         const email = params.customer_details?.email;
         const status = params.status;
         const limit = typeof params.limit === 'number' ? params.limit : 100;
-        const data = [...sessions.values()].filter((s) => {
+        // Ordine "più recente prima", come l'API reale.
+        let data = [...sessions.values()].reverse().filter((s) => {
           if (email && s.customer_email !== email) return false;
           if (status && s.status !== status) return false;
           return true;
         });
+        if (params.starting_after) {
+          const idx = data.findIndex((s) => s.id === params.starting_after);
+          data = idx >= 0 ? data.slice(idx + 1) : [];
+        }
         return { object: 'list', data: data.slice(0, limit), has_more: data.length > limit };
       },
       async create(params, opts) {
         if (opts && opts.idempotencyKey) {
           const cached = idempotency.get(opts.idempotencyKey);
-          if (cached) return cached;
+          if (cached) {
+            if (canonical(cached.params) !== canonical(params)) throw idempotencyError();
+            return cached.session;
+          }
         }
         counters.sessionCreate++;
         if (hooks.sessionCreateDelayMs) await delay(hooks.sessionCreateDelayMs);
@@ -331,7 +361,7 @@ const stripe = {
         };
         sessions.set(id, session);
         createdSessions.push({ params, opts, session });
-        if (opts && opts.idempotencyKey) idempotency.set(opts.idempotencyKey, session);
+        if (opts && opts.idempotencyKey) idempotency.set(opts.idempotencyKey, { params, session });
         return session;
       },
     },
@@ -366,6 +396,7 @@ function reset() {
   counters.stripeEventCreate = 0;
   counters.pricesRetrieve = 0;
   counters.sessionCreate = 0;
+  counters.sessionList = 0;
   hooks.delayMs = 0;
   hooks.sessionCreateDelayMs = 0;
   hooks.pricesRetrieve = null;
