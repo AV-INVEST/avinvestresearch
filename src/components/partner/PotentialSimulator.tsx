@@ -50,7 +50,7 @@ export default function PotentialSimulator() {
   const results = [
     { label: 'Volume ipotetico', value: formatEuroCents(volumeCents), highlight: false },
     {
-      label: `Commissioni (${PARTNER_COMMISSION_PERCENT}%)`,
+      label: `Compensi stimati (${PARTNER_COMMISSION_PERCENT}%)`,
       value: formatEuroCents(commissionCents),
       highlight: true,
     },
@@ -134,7 +134,7 @@ export default function PotentialSimulator() {
         {/* Barra di avanzamento con soglia minima e assenza di tetto massimo */}
         <div className="mt-6">
           <div className="flex items-center justify-between gap-3 text-[11px] font-medium uppercase tracking-wider text-av-muted">
-            <span>Avanzamento verso la soglia di liquidazione</span>
+            <span>Soglia payout</span>
             <span className="flex items-center gap-1 text-av-green">
               <InfinityIcon className="h-3.5 w-3.5" aria-hidden="true" />
               nessun tetto
@@ -165,48 +165,46 @@ export default function PotentialSimulator() {
           </div>
         </div>
 
-        {/* Stato rispetto alla soglia */}
-        <p
-          className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
-          aria-live="polite"
-        >
+        {/* Stato rispetto alla soglia: testo dinamico e breve */}
+        <p className="mt-3 text-center text-sm" aria-live="polite">
           {thresholdReached ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-av-green-deep/60 bg-av-green/10 px-3 py-1 text-xs font-semibold text-av-green">
-              <Target className="h-3.5 w-3.5" aria-hidden="true" />
-              Soglia raggiunta
-            </span>
+            <span className="font-medium text-av-green">Puoi richiedere il payout</span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-av-line bg-av-surface/50 px-3 py-1 text-xs font-semibold text-av-muted">
-              <Target className="h-3.5 w-3.5" aria-hidden="true" />
-              Mancano {formatEuroCents(remainingCents)}
+            <span className="text-av-muted">
+              Mancano{' '}
+              <span className="font-semibold tabular-nums text-white">
+                {formatEuroCents(remainingCents)}
+              </span>{' '}
+              al payout
             </span>
           )}
-          <span className="text-av-muted">
-            saldo teorico liquidabile rispetto alla soglia minima di {PARTNER_PAYOUT_THRESHOLD_EUR} €.
-          </span>
         </p>
 
-        {/* Esempio illustrativo e note */}
+        {/* Elemento visivo premium (solo estetico, non interattivo) mostrato
+            esclusivamente al raggiungimento della soglia di payout. */}
+        {thresholdReached && (
+          <span
+            aria-hidden="true"
+            className="mx-auto mt-3 flex w-full max-w-xs items-center justify-center gap-2 rounded-xl border border-[#C9A961]/60 bg-gradient-to-b from-[#C9A961]/25 to-[#C9A961]/5 px-4 py-2.5 text-sm font-semibold uppercase tracking-wider text-[#EBD9A8] shadow-glow-gold-sm sm:w-auto sm:px-6"
+          >
+            <Target className="h-4 w-4" aria-hidden="true" />
+            Richiedi payout
+          </span>
+        )}
+
+        {/* Note essenziali */}
         <div
           id={NOTE_ID}
-          className="mt-5 rounded-xl border border-av-line bg-av-bg-2/50 px-4 py-3 text-xs leading-relaxed text-av-muted"
+          className="mt-5 space-y-2 rounded-xl border border-av-line bg-av-bg-2/50 px-4 py-3 text-xs leading-relaxed text-av-muted"
         >
-          <p>
-            Esempio illustrativo: 2.500 € di vendite valide → 250 € di commissioni → 250 punti →
-            soglia di liquidazione raggiunta.
-          </p>
-          <p className="mt-2 flex items-start gap-2">
+          <p className="flex items-start gap-2">
             <Info className="mt-0.5 h-3.5 w-3.5 flex-none text-av-green" aria-hidden="true" />
             <span>
               Il limite dello slider ({MAX_VOLUME_EUR.toLocaleString('it-IT')} €) riguarda solo
-              questa simulazione: il programma non prevede un tetto massimo alle commissioni.
+              questa simulazione: il programma non prevede un tetto massimo ai compensi.
             </span>
           </p>
-          <p className="mt-2">
-            È una simulazione matematica, non una previsione né una promessa di guadagno. I punti
-            sono informativi e non hanno valore monetario autonomo: nessun premio, sconto, bonus o
-            livello.
-          </p>
+          <p>Simulazione matematica, non promessa di guadagno. I punti sono solo informativi.</p>
         </div>
       </GlassCard>
     </section>
