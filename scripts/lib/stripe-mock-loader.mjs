@@ -13,7 +13,14 @@ const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const SRC_ROOT = path.join(PROJECT_ROOT, 'src');
 const EXTENSIONS = ['.ts', '.mts', '.js', '.mjs', '.cjs', '.json'];
 
-const VIRTUAL = new Set(['@/lib/db/prisma', '@/lib/stripe/client', '@/auth', 'next/server']);
+const VIRTUAL = new Set([
+  '@/lib/db/prisma',
+  '@/lib/stripe/client',
+  '@/auth',
+  'next/server',
+  'next/headers',
+  'next/cache',
+]);
 
 function isFile(c) {
   try {
@@ -67,6 +74,21 @@ const SOURCES = {
     export class NextResponse extends Response {
       static json(body, init) { return Response.json(body, init); }
     }
+  `,
+  'next/headers': `
+    export async function cookies() {
+      const store = globalThis.__STRIPE_MOCK__ && globalThis.__STRIPE_MOCK__.cookieStore;
+      if (!store) return { get: () => undefined, getAll: () => [], has: () => false };
+      return store;
+    }
+    export async function headers() { return new Headers(); }
+    export async function draftMode() { return { isEnabled: false, enable() {}, disable() {} }; }
+  `,
+  'next/cache': `
+    export function revalidatePath() {}
+    export function revalidateTag() {}
+    export function unstable_cache(fn) { return fn; }
+    export function unstable_noStore() {}
   `,
 };
 

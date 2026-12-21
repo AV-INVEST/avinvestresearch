@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { createHash } from 'crypto';
 import { auth } from '@/auth';
 import { getStripeClient } from '@/lib/stripe/client';
 import { resolveProduct } from '@/lib/stripe/pricing';
@@ -12,13 +13,18 @@ import { normalizeEmail } from '@/lib/stripe/normalize';
 import {
   resolvePartnerReferral,
   resolvePartnerReferralFromCookies,
+  partnerRefFromMetadata,
   type ResolvedPartnerReferral,
 } from '@/lib/partner/attribution';
 import { siteConfig } from '@/config/siteConfig';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
+import type { Prisma } from '@prisma/client';
 import Stripe from 'stripe';
 
 export const dynamic = 'force-dynamic';
+
+/** Namespace dei lock consultivi che serializza i checkout dei prodotti. */
+const CHECKOUT_LOCK_NAMESPACE = 'stripe_product_checkout';
 
 interface CheckoutPayload {
   slug?: unknown;
@@ -208,58 +214,139 @@ async function checkActiveResearchClubSubscription(
   }
 }
 
-async function findReusablePendingSession(
+async function findPendingSessions(
+  db: Prisma.TransactionClient | typeof prisma,
   userEmail: string,
   productSlug: string,
   requireDigitalConsent = false,
-): Promise<{ checkoutSessionId: string } | null> {
-  if (!isDatabaseConfigured()) return null;
-  try {
-    const cutoff = new Date(Date.now() - PENDING_REUSE_WINDOW_MS);
-    const row = await prisma.purchase.findFirst({
-      where: {
-        userEmail,
-        productSlug,
-        status: 'pending',
-        createdAt: { gte: cutoff },
-        // Le sessioni pending create prima dell'introduzione dei checkbox non
-        // hanno i campi di consenso: per i prodotti che lo richiedono vanno
-        // ignorate, così non si riutilizza un checkout privo di consenso.
-        ...(requireDigitalConsent
-          ? {
-              consentTermsVersion: { not: null },
-              consentDigitalWithdrawalVersion: { not: null },
-              consentAcceptedAt: { not: null },
-            }
-          : {}),
-      },
-      orderBy: { createdAt: 'desc' },
-      select: { checkoutSessionId: true },
-    });
-    if (!row) return null;
-    return { checkoutSessionId: row.checkoutSessionId };
-  } catch {
-    return null;
-  }
+): Promise<{ checkoutSessionId: string }[]> {
+  const cutoff = new Date(Date.now() - PENDING_REUSE_WINDOW_MS);
+  // Fail-closed: un errore di lettura non deve confondersi con l'assenza di
+  // sessioni (che permetterebbe un checkout duplicato). L'eccezione risale e
+  // la transazione di checkout viene annullata.
+  return db.purchase.findMany({
+    where: {
+      userEmail,
+      productSlug,
+      status: 'pending',
+      createdAt: { gte: cutoff },
+      // Le sessioni pending create prima dell'introduzione dei checkbox non
+      // hanno i campi di consenso: per i prodotti che lo richiedono vanno
+      // ignorate, così non si riutilizza un checkout privo di consenso.
+      ...(requireDigitalConsent
+        ? {
+            consentTermsVersion: { not: null },
+            consentDigitalWithdrawalVersion: { not: null },
+            consentAcceptedAt: { not: null },
+          }
+        : {}),
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { checkoutSessionId: true },
+  });
 }
 
-async function tryRetrieveOpenSession(
+/** Impronta stabile dell'attribuzione Partner, usata per confrontare le sessioni. */
+function partnerIdFingerprint(ref: ResolvedPartnerReferral | null): string {
+  return ref ? ref.partnerId : '';
+}
+
+/** Identificativo Partner registrato nei metadata (firmati) di una sessione. */
+function sessionPartnerId(session: StripeCheckoutSession): string {
+  const ref = partnerRefFromMetadata(session.metadata);
+  return ref ? ref.partnerId : '';
+}
+
+type ReuseScan =
+  | { kind: 'reuse'; url: string; sessionId: string }
+  | { kind: 'create'; previousSessionId: string | null }
+  | { kind: 'blocked' }
+  | { kind: 'error' };
+
+/**
+ * Decide cosa fare con le sessioni candidate PRIMA di crearne una nuova,
+ * confrontando l'attribuzione Partner EFFETTIVA (calcolata lato server) con i
+ * metadata firmati della sessione:
+ *
+ * - OPEN con attribuzione identica: riutilizzata;
+ * - OPEN con attribuzione differente: fatta scadere PRIMA di crearne una
+ *   nuova, così non restano due sessioni contemporaneamente pagabili;
+ * - EXPIRED: si procede con una nuova sessione;
+ * - COMPLETE (pagamento avviato/completato): NON viene invalidata e non si
+ *   crea un secondo pagamento;
+ * - errore o stato incerto: interruzione in sicurezza, senza creare sessioni.
+ *
+ * Il confronto avviene sull'identificativo Partner, non sul timestamp del
+ * referral: un'attribuzione invariata non causa sostituzioni inutili.
+ */
+async function decideOnSessions(
   stripe: Stripe,
-  checkoutSessionId: string,
-): Promise<StripeCheckoutSession | null> {
-  try {
-    const session = await stripe.checkout.sessions.retrieve(checkoutSessionId);
-    if (session && session.status === 'open') return session;
-    return null;
-  } catch (err) {
-    const safe = buildSafeStripeError(err);
-    if (safe.statusCode === 404) return null;
-    console.warn('[stripe:checkout] retrieve reusable session failed', safe);
-    return null;
+  sessions: StripeCheckoutSession[],
+  effectivePartnerId: string,
+  previousSessionId: string | null,
+): Promise<ReuseScan> {
+  for (const session of sessions) {
+    if (session.status === 'complete') {
+      return { kind: 'blocked' };
+    }
+    if (session.status === 'expired') {
+      continue;
+    }
+    if (session.status !== 'open') {
+      console.error('[stripe:checkout] unexpected checkout session status', {
+        sessionId: session.id,
+        status: session.status,
+      });
+      return { kind: 'error' };
+    }
+    if (sessionPartnerId(session) === effectivePartnerId && session.url) {
+      return { kind: 'reuse', url: session.url, sessionId: session.id };
+    }
+    // Attribuzione differente (o URL assente): la sessione aperta non è più
+    // coerente e va fatta scadere prima di crearne una nuova.
+    try {
+      await stripe.checkout.sessions.expire(session.id);
+    } catch (err) {
+      console.error('[stripe:checkout] expire previous session failed', buildSafeStripeError(err));
+      return { kind: 'error' };
+    }
   }
+  return { kind: 'create', previousSessionId };
+}
+
+/**
+ * Scansiona TUTTE le sessioni pending registrate per (utente, prodotto) — non
+ * soltanto l'ultima — risolvendo i limiti della memoria di processo. Le sessioni
+ * non più esistenti su Stripe vengono ignorate; un errore di verifica blocca il
+ * nuovo tentativo (fail-closed).
+ */
+async function scanPendingSessions(
+  stripe: Stripe,
+  rows: { checkoutSessionId: string }[],
+  effectivePartnerId: string,
+): Promise<ReuseScan> {
+  const previousSessionId = rows.length > 0 ? rows[0].checkoutSessionId : null;
+  const sessions: StripeCheckoutSession[] = [];
+  for (const row of rows) {
+    try {
+      sessions.push(await stripe.checkout.sessions.retrieve(row.checkoutSessionId));
+    } catch (err) {
+      const safe = buildSafeStripeError(err);
+      if (safe.statusCode === 404 || safe.code === 'resource_missing') continue;
+      console.warn('[stripe:checkout] retrieve pending session failed', safe);
+      return { kind: 'error' };
+    }
+  }
+  return decideOnSessions(stripe, sessions, effectivePartnerId, previousSessionId);
+}
+
+/** Hash stabile e corto dell'email, usato nelle chiavi di idempotenza Stripe. */
+function emailHash(email: string): string {
+  return createHash('sha256').update(email).digest('hex').slice(0, 16);
 }
 
 async function createPendingPurchase(
+  db: Prisma.TransactionClient | typeof prisma,
   userEmail: string,
   productSlug: string,
   checkoutSessionId: string,
@@ -271,9 +358,8 @@ async function createPendingPurchase(
     consentAcceptedAt?: Date | null;
   },
 ): Promise<void> {
-  if (!isDatabaseConfigured()) return;
   try {
-    await prisma.purchase.create({
+    await db.purchase.create({
       data: {
         userEmail,
         productSlug,
@@ -438,33 +524,6 @@ async function handleCheckoutInternal(req: Request): Promise<Response> {
     return NextResponse.json({ error: message }, { status: 503 });
   }
 
-  // Una scelta esplicita del cliente non deve essere scavalcata da una sessione
-  // pendente precedente (che porterebbe il vecchio referral nei metadata): in
-  // presenza di un codice volontario non si riutilizza la sessione, così se ne
-  // crea una nuova con l'attribuzione corretta.
-  const reusable = voluntaryPartnerRef
-    ? null
-    : await findReusablePendingSession(
-        userEmail,
-        resolved.slug,
-        DIGITAL_CONSENT_SLUGS.has(resolved.slug),
-      );
-  if (reusable) {
-    const openSession = await tryRetrieveOpenSession(stripe, reusable.checkoutSessionId);
-    if (openSession && openSession.url) {
-      console.info('[stripe:checkout] reusing open checkout session', {
-        sessionId: openSession.id,
-        userEmail,
-        productSlug: resolved.slug,
-      });
-      return NextResponse.json({
-        url: openSession.url,
-        sessionId: openSession.id,
-        reused: true,
-      });
-    }
-  }
-
   const baseUrl = resolveBaseUrl(req);
 
   const isSubscription = resolved.billingMode === 'subscription';
@@ -491,17 +550,19 @@ async function handleCheckoutInternal(req: Request): Promise<Response> {
   const cancelUrl = new URL(cancelPath, baseUrl);
   cancelUrl.searchParams.set('checkout', 'cancelled');
 
+  // Attribuzione Partner EFFETTIVA determinata lato server PRIMA di verificare
+  // le sessioni riutilizzabili. Priorità: codice volontario (già validato) >
+  // referral automatico da cookie > nessuna attribuzione. Un errore del
+  // sottosistema Partner non compromette mai il pagamento (fail-open).
+  const partnerRef =
+    voluntaryPartnerRef ?? (await resolvePartnerReferralFromCookies().catch(() => null));
+  const effectivePartnerId = partnerIdFingerprint(partnerRef);
+
   const commonMetadata: Record<string, string> = {
     product_slug: resolved.slug,
     user_email: userEmail,
     billing_mode: isSubscription ? 'subscription' : 'one_time',
   };
-  // Riferimento Partner determinato e validato lato server PRIMA della creazione
-  // della sessione: nessuna fiducia nel client. Un errore del sottosistema
-  // Partner non compromette mai il checkout (fail-open sul pagamento). Priorità:
-  // codice volontario (già validato) > referral automatico da cookie.
-  const partnerRef =
-    voluntaryPartnerRef ?? (await resolvePartnerReferralFromCookies().catch(() => null));
   if (partnerRef) {
     commonMetadata.partner_id = partnerRef.partnerId;
     commonMetadata.partner_code = partnerRef.partnerCode;
@@ -530,82 +591,195 @@ async function handleCheckoutInternal(req: Request): Promise<Response> {
     allow_promotion_codes: true,
   };
 
-  const checkoutSession = isSubscription
-    ? await stripe.checkout.sessions.create({
-        ...commonParams,
-        mode: 'subscription',
-        billing_address_collection: 'auto',
-        managed_payments: { enabled: true },
-        subscription_data: {
-          metadata: {
-            product_slug: resolved.slug,
-            user_email: userEmail,
-            ...(partnerRef
-              ? {
-                  partner_id: partnerRef.partnerId,
-                  partner_code: partnerRef.partnerCode,
-                  partner_ref_at: partnerRef.referredAt.toISOString(),
-                }
-              : {}),
-            ...(consentTermsVersion && consentAcceptedAt
-              ? {
-                  consent_terms_v: consentTermsVersion,
-                  consent_at: consentAcceptedAt.toISOString(),
-                }
-              : {}),
-          },
-        },
-      })
-    : await stripe.checkout.sessions.create({
-        ...commonParams,
-        mode: 'payment',
-        submit_type: 'pay',
-        billing_address_collection: 'auto',
-        managed_payments: { enabled: true },
-      });
+  const persistConsent = DIGITAL_CONSENT_SLUGS.has(resolved.slug)
+    ? {
+        consentTermsVersion,
+        consentDigitalWithdrawalVersion,
+        consentAcceptedAt,
+      }
+    : undefined;
 
-  if (!checkoutSession.url) {
-    console.error('[stripe:checkout] Session created without URL', {
-      sessionId: checkoutSession.id,
-    });
+  type ProductOutcome =
+    | { kind: 'reused'; url: string; sessionId: string }
+    | { kind: 'created'; url: string; sessionId: string }
+    | { kind: 'blocked' }
+    | { kind: 'error' };
+
+  let outcome: ProductOutcome;
+  try {
+    // Lock consultivo transazionale PostgreSQL su (utente, prodotto): serializza
+    // i checkout concorrenti su TUTTE le istanze serverless Vercel (la memoria
+    // del processo non è condivisa tra istanze). Il lock è rilasciato al
+    // commit/rollback. All'interno: scansione delle sessioni già esistenti,
+    // eventuale scadenza di quelle incoerenti, creazione della nuova sessione e
+    // persistenza avvengono in modo serializzato.
+    outcome = await prisma.$transaction(
+      async (tx): Promise<ProductOutcome> => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userEmail}), hashtext(${CHECKOUT_LOCK_NAMESPACE + ':' + resolved.slug}))::text AS lock_acquired`;
+
+        if (!isSubscription) {
+          // Prodotti una tantum: le sessioni pendenti registrate lato server.
+          const rows = await findPendingSessions(
+            tx,
+            userEmail,
+            resolved.slug,
+            DIGITAL_CONSENT_SLUGS.has(resolved.slug),
+          );
+          const scan = await scanPendingSessions(stripe, rows, effectivePartnerId);
+          if (scan.kind === 'reuse') {
+            return { kind: 'reused', url: scan.url, sessionId: scan.sessionId };
+          }
+          if (scan.kind === 'blocked') return { kind: 'blocked' };
+          if (scan.kind === 'error') return { kind: 'error' };
+
+          const checkoutSession = await stripe.checkout.sessions.create(
+            {
+              ...commonParams,
+              mode: 'payment',
+              submit_type: 'pay',
+              billing_address_collection: 'auto',
+              managed_payments: { enabled: true },
+            },
+            {
+              // Idempotenza: una ripetizione della stessa richiesta non crea una
+              // seconda sessione. La chiave cambia quando si sostituisce una
+              // sessione diversa, così un nuovo tentativo legittimo resta possibile.
+              idempotencyKey: `stripe-product-checkout:${resolved.slug}:${emailHash(userEmail)}:${scan.previousSessionId ?? 'first'}`,
+            },
+          );
+
+          if (!checkoutSession.url) {
+            console.error('[stripe:checkout] Session created without URL', {
+              sessionId: checkoutSession.id,
+            });
+            return { kind: 'error' };
+          }
+
+          // Persistenza obbligatoria: se la Purchase pending non viene registrata
+          // la transazione fallisce e NON viene restituito alcun URL pagabile
+          // (l'idempotencyKey evita una sessione duplicata al retry).
+          await createPendingPurchase(
+            tx,
+            userEmail,
+            resolved.slug,
+            checkoutSession.id,
+            typeof checkoutSession.amount_total === 'number' ? checkoutSession.amount_total : 0,
+            checkoutSession.currency || 'EUR',
+            persistConsent,
+          );
+
+          return { kind: 'created', url: checkoutSession.url, sessionId: checkoutSession.id };
+        }
+
+        // Abbonamento (Research Club): non viene registrata alcuna Purchase
+        // pending, quindi le sessioni aperte del cliente sono cercate
+        // direttamente su Stripe (per email + stato aperto) e filtrate per
+        // prodotto. La decisione sull'attribuzione resta identica ai prodotti,
+        // senza alterare la semantica contabile.
+        let openSessions: StripeCheckoutSession[];
+        try {
+          const listed = await stripe.checkout.sessions.list({
+            customer_details: { email: userEmail },
+            status: 'open',
+            limit: 100,
+          });
+          openSessions = listed.data.filter((s) => s.metadata?.product_slug === resolved.slug);
+        } catch (err) {
+          console.error(
+            '[stripe:checkout] elenco sessioni aperte non riuscito',
+            buildSafeStripeError(err),
+          );
+          return { kind: 'error' };
+        }
+
+        const scan = await decideOnSessions(
+          stripe,
+          openSessions,
+          effectivePartnerId,
+          openSessions.length > 0 ? openSessions[0].id : null,
+        );
+        if (scan.kind === 'reuse') {
+          return { kind: 'reused', url: scan.url, sessionId: scan.sessionId };
+        }
+        if (scan.kind === 'blocked') return { kind: 'blocked' };
+        if (scan.kind === 'error') return { kind: 'error' };
+
+        const checkoutSession = await stripe.checkout.sessions.create(
+          {
+            ...commonParams,
+            mode: 'subscription',
+            billing_address_collection: 'auto',
+            managed_payments: { enabled: true },
+            subscription_data: {
+              metadata: {
+                product_slug: resolved.slug,
+                user_email: userEmail,
+                ...(partnerRef
+                  ? {
+                      partner_id: partnerRef.partnerId,
+                      partner_code: partnerRef.partnerCode,
+                      partner_ref_at: partnerRef.referredAt.toISOString(),
+                    }
+                  : {}),
+                ...(consentTermsVersion && consentAcceptedAt
+                  ? {
+                      consent_terms_v: consentTermsVersion,
+                      consent_at: consentAcceptedAt.toISOString(),
+                    }
+                  : {}),
+              },
+            },
+          },
+          {
+            idempotencyKey: `stripe-product-checkout:${resolved.slug}:${emailHash(userEmail)}:${scan.previousSessionId ?? 'first'}`,
+          },
+        );
+
+        if (!checkoutSession.url) {
+          console.error('[stripe:checkout] subscription session created without URL', {
+            sessionId: checkoutSession.id,
+          });
+          return { kind: 'error' };
+        }
+
+        console.info('[stripe:checkout] subscription checkout session created', {
+          sessionId: checkoutSession.id,
+          userEmail,
+          productSlug: resolved.slug,
+        });
+        return { kind: 'created', url: checkoutSession.url, sessionId: checkoutSession.id };
+      },
+      { timeout: 20000, maxWait: 10000 },
+    );
+  } catch (err) {
+    const safe = buildSafeStripeError(err);
+    console.error('[stripe:checkout] errore durante la preparazione del checkout', safe);
     return NextResponse.json(
-      { error: 'Impossibile creare la sessione di pagamento.' },
-      { status: 502 },
+      { error: 'Errore durante la preparazione del pagamento.' },
+      { status: 500 },
     );
   }
 
-  if (!isSubscription) {
-    try {
-      await createPendingPurchase(
-        userEmail,
-        resolved.slug,
-        checkoutSession.id,
-        typeof checkoutSession.amount_total === 'number' ? checkoutSession.amount_total : 0,
-        checkoutSession.currency || 'EUR',
-        DIGITAL_CONSENT_SLUGS.has(resolved.slug)
-          ? {
-              consentTermsVersion,
-              consentDigitalWithdrawalVersion,
-              consentAcceptedAt,
-            }
-          : undefined,
+  switch (outcome.kind) {
+    case 'reused':
+      return NextResponse.json({ url: outcome.url, sessionId: outcome.sessionId, reused: true });
+    case 'created':
+      return NextResponse.json({ url: outcome.url, sessionId: outcome.sessionId });
+    case 'blocked':
+      return NextResponse.json(
+        {
+          error:
+            'Il pagamento per questo prodotto è già stato avviato ed è in elaborazione. Controlla l\'area membri.',
+          redirectTo: successPath,
+        },
+        { status: 409 },
       );
-    } catch (err) {
-      const safe = buildSafeStripeError(err);
-      console.error('[stripe:checkout] Failed to persist pending purchase', safe);
-    }
-  } else {
-    console.info('[stripe:checkout] subscription checkout session created', {
-      sessionId: checkoutSession.id,
-      userEmail,
-      productSlug: resolved.slug,
-    });
+    case 'error':
+      return NextResponse.json(
+        { error: 'Impossibile preparare il pagamento in sicurezza. Riprova tra poco.' },
+        { status: 502 },
+      );
   }
-
-  return NextResponse.json({
-    url: checkoutSession.url,
-    sessionId: checkoutSession.id,
-  });
 }
 
 export async function POST(req: Request): Promise<Response> {

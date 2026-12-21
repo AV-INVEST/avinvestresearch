@@ -112,6 +112,8 @@ const hooks = {
 };
 const sessions = new Map();
 const createdSessions = [];
+const expiredSessions = [];
+const idempotency = new Map();
 let sessionSeq = 0;
 let currentUserEmail = 'mario@example.com';
 
@@ -277,7 +279,39 @@ const stripe = {
         }
         return s;
       },
+      async expire(id) {
+        const s = sessions.get(id);
+        if (!s) {
+          const e = new Error('No such checkout session: ' + id);
+          e.code = 'resource_missing';
+          e.statusCode = 404;
+          throw e;
+        }
+        if (s.status !== 'open') {
+          const e = new Error('Only open sessions can be expired: ' + id);
+          e.code = 'session_not_open';
+          throw e;
+        }
+        s.status = 'expired';
+        expiredSessions.push(id);
+        return s;
+      },
+      async list(params = {}) {
+        const email = params.customer_details?.email;
+        const status = params.status;
+        const limit = typeof params.limit === 'number' ? params.limit : 100;
+        const data = [...sessions.values()].filter((s) => {
+          if (email && s.customer_email !== email) return false;
+          if (status && s.status !== status) return false;
+          return true;
+        });
+        return { object: 'list', data: data.slice(0, limit), has_more: data.length > limit };
+      },
       async create(params, opts) {
+        if (opts && opts.idempotencyKey) {
+          const cached = idempotency.get(opts.idempotencyKey);
+          if (cached) return cached;
+        }
         counters.sessionCreate++;
         if (hooks.sessionCreateDelayMs) await delay(hooks.sessionCreateDelayMs);
         const id = 'cs_test_' + ++sessionSeq;
@@ -297,6 +331,7 @@ const stripe = {
         };
         sessions.set(id, session);
         createdSessions.push({ params, opts, session });
+        if (opts && opts.idempotencyKey) idempotency.set(opts.idempotencyKey, session);
         return session;
       },
     },
@@ -324,6 +359,8 @@ function reset() {
   for (const k of Object.keys(store)) store[k].length = 0;
   sessions.clear();
   createdSessions.length = 0;
+  expiredSessions.length = 0;
+  idempotency.clear();
   sessionSeq = 0;
   counters.ticketUpsert = 0;
   counters.stripeEventCreate = 0;
