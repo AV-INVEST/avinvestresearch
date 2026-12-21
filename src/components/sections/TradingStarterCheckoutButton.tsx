@@ -11,6 +11,7 @@ import {
   Loader2,
   X,
 } from 'lucide-react';
+import PartnerCodeField, { isPartnerCodeValid, normalizePartnerCode } from '@/components/partner/PartnerCodeField';
 
 type ButtonState = 'idle' | 'loading' | 'error';
 type LabelVariant = 'buy' | 'resume';
@@ -37,6 +38,7 @@ export default function TradingStarterCheckoutButton({
   const [acceptDigital, setAcceptDigital] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [partnerCode, setPartnerCode] = useState('');
 
   useEffect(() => {
     setMounted(true);
@@ -61,6 +63,7 @@ export default function TradingStarterCheckoutButton({
       }
       setAcceptTerms(false);
       setAcceptDigital(false);
+      setPartnerCode('');
       setModalOpen(true);
     } catch (err) {
       setState('error');
@@ -72,6 +75,7 @@ export default function TradingStarterCheckoutButton({
 
   const onSubmitConsent = useCallback(async () => {
     if (!acceptTerms || !acceptDigital) return;
+    if (partnerCode.trim() && !isPartnerCodeValid(partnerCode)) return;
     setSubmitting(true);
     setErrorMsg(null);
     const consentAcceptedAt = new Date().toISOString();
@@ -84,6 +88,7 @@ export default function TradingStarterCheckoutButton({
           consentTermsVersion: CONSENT_TERMS_VERSION,
           consentDigitalWithdrawalVersion: CONSENT_DIGITAL_WITHDRAWAL_VERSION,
           consentAcceptedAt,
+          partnerCode: partnerCode.trim() ? normalizePartnerCode(partnerCode) : undefined,
         }),
       });
       const payload = (await resp.json().catch(() => ({}))) as {
@@ -114,7 +119,7 @@ export default function TradingStarterCheckoutButton({
     } finally {
       setSubmitting(false);
     }
-  }, [acceptTerms, acceptDigital]);
+  }, [acceptTerms, acceptDigital, partnerCode]);
 
   const closeModal = useCallback(() => {
     if (submitting) return;
@@ -138,6 +143,7 @@ export default function TradingStarterCheckoutButton({
   const isLoading = state === 'loading';
   const hasError = state === 'error';
   const bothChecked = acceptTerms && acceptDigital;
+  const partnerCodeOk = !partnerCode.trim() || isPartnerCodeValid(partnerCode);
 
   return (
     <div className={`w-full space-y-3 ${className}`}>
@@ -285,6 +291,15 @@ export default function TradingStarterCheckoutButton({
                     </label>
                   </div>
 
+                  <div className="mt-3 sm:mt-4">
+                    <PartnerCodeField
+                      idPrefix="trading-starter"
+                      value={partnerCode}
+                      onChange={setPartnerCode}
+                      disabled={submitting}
+                    />
+                  </div>
+
                   <div
                     className={`max-sm:sr-only mt-4 flex items-start gap-2 rounded-lg border px-3 py-1.5 text-xs sm:mt-5 sm:rounded-xl sm:py-2 ${
                       bothChecked
@@ -318,8 +333,8 @@ export default function TradingStarterCheckoutButton({
                   <button
                     type="button"
                     onClick={onSubmitConsent}
-                    disabled={!bothChecked || submitting}
-                    aria-disabled={!bothChecked || submitting}
+                    disabled={!bothChecked || !partnerCodeOk || submitting}
+                    aria-disabled={!bothChecked || !partnerCodeOk || submitting}
                     className="btn-primary min-w-0 flex-1 items-center justify-center gap-1.5 sm:flex-none sm:w-auto sm:gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-glow-green-sm"
                   >
                     {submitting ? (

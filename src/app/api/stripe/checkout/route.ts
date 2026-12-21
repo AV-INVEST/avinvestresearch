@@ -9,7 +9,11 @@ import {
 } from '@/lib/stripe/course-bundle';
 import { loadActiveManualGrantsStrict } from '@/lib/entitlements-grants';
 import { normalizeEmail } from '@/lib/stripe/normalize';
-import { resolvePartnerReferralFromCookies } from '@/lib/partner/attribution';
+import {
+  resolvePartnerReferral,
+  resolvePartnerReferralFromCookies,
+  type ResolvedPartnerReferral,
+} from '@/lib/partner/attribution';
 import { siteConfig } from '@/config/siteConfig';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 import Stripe from 'stripe';
@@ -21,6 +25,8 @@ interface CheckoutPayload {
   consentTermsVersion?: unknown;
   consentDigitalWithdrawalVersion?: unknown;
   consentAcceptedAt?: unknown;
+  /** Codice Partner inserito volontariamente dal cliente (opzionale). */
+  partnerCode?: unknown;
 }
 
 type StripeCheckoutSession = Stripe.Checkout.Session;
@@ -324,11 +330,13 @@ async function handleCheckoutInternal(req: Request): Promise<Response> {
       const consentTermsVersion = fd.get('consentTermsVersion');
       const consentDigitalWithdrawalVersion = fd.get('consentDigitalWithdrawalVersion');
       const consentAcceptedAt = fd.get('consentAcceptedAt');
+      const partnerCode = fd.get('partnerCode');
       payload = {
         slug,
         consentTermsVersion: typeof consentTermsVersion === 'string' ? consentTermsVersion : undefined,
         consentDigitalWithdrawalVersion: typeof consentDigitalWithdrawalVersion === 'string' ? consentDigitalWithdrawalVersion : undefined,
         consentAcceptedAt: typeof consentAcceptedAt === 'string' ? consentAcceptedAt : undefined,
+        partnerCode: typeof partnerCode === 'string' ? partnerCode : undefined,
       };
     } else {
       payload = (await req.json()) as CheckoutPayload;
@@ -375,6 +383,32 @@ async function handleCheckoutInternal(req: Request): Promise<Response> {
     }
   }
 
+  // Attribuzione ibrida — codice Partner volontario. Determinato e validato
+  // lato server PRIMA della creazione della sessione (nessuna fiducia nel
+  // client). Se il cliente digita un codice non valido, NON viene sostituito
+  // silenziosamente con un altro Partner: riceve un messaggio chiaro e potrà
+  // correggerlo o rimuoverlo. Il codice volontario prevale sul referral
+  // automatico da cookie.
+  let voluntaryPartnerRef: ResolvedPartnerReferral | null = null;
+  const rawVoluntaryCode =
+    typeof payload.partnerCode === 'string' ? payload.partnerCode.trim() : '';
+  if (rawVoluntaryCode.length > 0) {
+    const normalizedCode = rawVoluntaryCode.replace(/\s+/g, '').toUpperCase();
+    voluntaryPartnerRef = await resolvePartnerReferral(
+      normalizedCode,
+      new Date().toISOString(),
+    ).catch(() => null);
+    if (!voluntaryPartnerRef) {
+      return NextResponse.json(
+        {
+          error:
+            'Il codice Partner inserito non è valido o non è più attivo. Correggilo oppure rimuovilo per procedere senza codice.',
+        },
+        { status: 400 },
+      );
+    }
+  }
+
   if (resolved.billingMode === 'subscription') {
     if (resolved.slug === 'research-club') {
       if (await checkActiveResearchClubSubscription(userEmail)) {
@@ -404,11 +438,17 @@ async function handleCheckoutInternal(req: Request): Promise<Response> {
     return NextResponse.json({ error: message }, { status: 503 });
   }
 
-  const reusable = await findReusablePendingSession(
-    userEmail,
-    resolved.slug,
-    DIGITAL_CONSENT_SLUGS.has(resolved.slug),
-  );
+  // Una scelta esplicita del cliente non deve essere scavalcata da una sessione
+  // pendente precedente (che porterebbe il vecchio referral nei metadata): in
+  // presenza di un codice volontario non si riutilizza la sessione, così se ne
+  // crea una nuova con l'attribuzione corretta.
+  const reusable = voluntaryPartnerRef
+    ? null
+    : await findReusablePendingSession(
+        userEmail,
+        resolved.slug,
+        DIGITAL_CONSENT_SLUGS.has(resolved.slug),
+      );
   if (reusable) {
     const openSession = await tryRetrieveOpenSession(stripe, reusable.checkoutSessionId);
     if (openSession && openSession.url) {
@@ -458,8 +498,10 @@ async function handleCheckoutInternal(req: Request): Promise<Response> {
   };
   // Riferimento Partner determinato e validato lato server PRIMA della creazione
   // della sessione: nessuna fiducia nel client. Un errore del sottosistema
-  // Partner non compromette mai il checkout (fail-open sul pagamento).
-  const partnerRef = await resolvePartnerReferralFromCookies().catch(() => null);
+  // Partner non compromette mai il checkout (fail-open sul pagamento). Priorità:
+  // codice volontario (già validato) > referral automatico da cookie.
+  const partnerRef =
+    voluntaryPartnerRef ?? (await resolvePartnerReferralFromCookies().catch(() => null));
   if (partnerRef) {
     commonMetadata.partner_id = partnerRef.partnerId;
     commonMetadata.partner_code = partnerRef.partnerCode;

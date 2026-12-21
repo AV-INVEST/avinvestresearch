@@ -194,7 +194,13 @@ function run() {
   console.log('\n=== L. Codice fiscale e omocodia (audit FASE 4) ===');
   {
     eq('CF valido', normalizeFiscalCode('RSSMRA85T10A562S'), 'RSSMRA85T10A562S');
-    eq('CF in omocodia valido', normalizeFiscalCode('RSSMRAURTMLARSNS'), 'RSSMRAURTMLARSNS');
+    // Codici omocodici REALI: il carattere di controllo e calcolato sui
+    // caratteri effettivamente presenti nel codice, non sulla forma decodificata.
+    eq('CF in omocodia valido (anno+giorno)', normalizeFiscalCode('RSSMRAU5TM0A562A'), 'RSSMRAU5TM0A562A');
+    eq('CF in omocodia valido (anno)', normalizeFiscalCode('RSSMRAU5T10A562P'), 'RSSMRAU5T10A562P');
+    // Variante con checksum calcolato sulla forma decodificata: NON valida
+    // (era erroneamente accettata prima della correzione).
+    eq('CF omocodia con checksum decodificato -> null', normalizeFiscalCode('RSSMRAURTMLARSNS'), null);
     eq('CF minuscolo/spazi normalizzato', normalizeFiscalCode(' rssmra85t10a562s '), 'RSSMRA85T10A562S');
     eq('CF carattere di controllo errato -> null', normalizeFiscalCode('RSSMRA85T10A562A'), null);
     eq('CF numerico 11 cifre NON accettato (non \u00e8 un CF)', normalizeFiscalCode('12345678901'), null);
@@ -202,13 +208,17 @@ function run() {
     eq('CF assente (stringa vuota) -> null', normalizeFiscalCode(''), null);
     eq('CF assente (null) -> null', normalizeFiscalCode(null), null);
 
-    // Chiave canonica: le varianti di omocodia della stessa persona collassano
-    // allo stesso identificativo (anti-elusione), senza fondere persone diverse.
+    // Chiave canonica: due codici omocodici distinti restano identita distinte
+    // (l'omocodia puo identificare persone differenti).
     eq('chiave canonica CF base', canonicalFiscalCode('RSSMRA85T10A562S'), 'RSSMRA85T10A562S');
-    eq('chiave canonica CF omocodia = base', canonicalFiscalCode('RSSMRAURTMLARSNS'), 'RSSMRA85T10A562S');
+    eq('chiave canonica CF omocodia = forma normalizzata', canonicalFiscalCode('RSSMRAU5TM0A562A'), 'RSSMRAU5TM0A562A');
     check(
-      'varianti di omocodia collassano alla stessa chiave',
-      canonicalFiscalCode('RSSMRA85T10A562S') === canonicalFiscalCode('RSSMRAURTMLARSNS'),
+      'codici omocodici distinti NON collassano alla stessa chiave',
+      canonicalFiscalCode('RSSMRAU5TM0A562A') !== canonicalFiscalCode('RSSMRAU5T10A562P'),
+    );
+    check(
+      'codice omocodico NON equivale alla forma base (nessuna fusione d\u2019identita)',
+      canonicalFiscalCode('RSSMRAU5TM0A562A') !== canonicalFiscalCode('RSSMRA85T10A562S'),
     );
     eq('chiave canonica CF non valido -> null', canonicalFiscalCode('12345678901'), null);
   }

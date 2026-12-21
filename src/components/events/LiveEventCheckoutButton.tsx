@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { AlertCircle, ArrowRight, CheckCircle2, CreditCard, Loader2, X } from 'lucide-react';
 import { LIVE_EVENT_PRICE_LABEL } from '@/lib/admin/live-event-shared';
+import PartnerCodeField, { isPartnerCodeValid, normalizePartnerCode } from '@/components/partner/PartnerCodeField';
 
 interface Props {
   eventId: string;
@@ -40,6 +41,7 @@ export default function LiveEventCheckoutButton({
   const [accept, setAccept] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [partnerCode, setPartnerCode] = useState('');
 
   useEffect(() => setMounted(true), []);
 
@@ -52,6 +54,7 @@ export default function LiveEventCheckoutButton({
     }
     setErrorMsg(null);
     setAccept(false);
+    setPartnerCode('');
     setModalOpen(true);
   }, [session, sessionStatus]);
 
@@ -76,6 +79,7 @@ export default function LiveEventCheckoutButton({
 
   const onSubmit = useCallback(async () => {
     if (!accept) return;
+    if (partnerCode.trim() && !isPartnerCodeValid(partnerCode)) return;
     setSubmitting(true);
     setErrorMsg(null);
     try {
@@ -86,6 +90,7 @@ export default function LiveEventCheckoutButton({
           eventId,
           consentTermsVersion: CONSENT_TERMS_VERSION,
           consentAcceptedAt: new Date().toISOString(),
+          partnerCode: partnerCode.trim() ? normalizePartnerCode(partnerCode) : undefined,
         }),
       });
       const payload = (await resp.json().catch(() => ({}))) as {
@@ -114,10 +119,11 @@ export default function LiveEventCheckoutButton({
     } finally {
       setSubmitting(false);
     }
-  }, [accept, eventId]);
+  }, [accept, eventId, partnerCode]);
 
   const isLoading = state === 'loading';
   const hasError = state === 'error';
+  const partnerCodeOk = !partnerCode.trim() || isPartnerCodeValid(partnerCode);
 
   // Biglietto già acquistato (stato `succeeded`): nessun popup consensi e
   // nessuna chiamata a Stripe, solo il collegamento all'area membri.
@@ -233,6 +239,15 @@ export default function LiveEventCheckoutButton({
                     </span>
                   </label>
 
+                  <div className="mt-3 sm:mt-4">
+                    <PartnerCodeField
+                      idPrefix="live-event"
+                      value={partnerCode}
+                      onChange={setPartnerCode}
+                      disabled={submitting}
+                    />
+                  </div>
+
                   <div
                     className={`mt-4 flex items-start gap-2 rounded-lg border px-3 py-1.5 text-xs sm:rounded-xl sm:py-2 ${
                       accept ? 'border-[#C9A961]/40 bg-[#C9A961]/5 text-[#E4CE96]' : 'border-av-line bg-av-bg/60 text-av-muted'
@@ -258,8 +273,8 @@ export default function LiveEventCheckoutButton({
                   <button
                     type="button"
                     onClick={onSubmit}
-                    disabled={!accept || submitting}
-                    aria-disabled={!accept || submitting}
+                    disabled={!accept || !partnerCodeOk || submitting}
+                    aria-disabled={!accept || !partnerCodeOk || submitting}
                     className="btn-rc-primary shadow-glow-gold-sm min-w-0 flex-1 items-center justify-center gap-1.5 sm:flex-none sm:w-auto sm:gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {submitting ? (

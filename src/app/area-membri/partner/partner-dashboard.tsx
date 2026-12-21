@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -8,6 +8,7 @@ import {
   BadgeEuro,
   Banknote,
   Check,
+  ChevronDown,
   Clock,
   Coins,
   Copy,
@@ -376,86 +377,114 @@ function ProfileForm({ view, includeBank }: { view: PartnerDashboardView; includ
   }
 
   return (
-    <div className="rounded-2xl border border-av-line bg-av-surface/60 p-4 backdrop-blur-xl sm:p-6">
-      <div className="flex items-center gap-2">
-        <Lock className="h-5 w-5 text-av-green" aria-hidden="true" />
-        <h2 className="font-display text-lg font-semibold text-white">
-          {includeBank ? 'Dati anagrafici, fiscali e di liquidazione' : 'Dati anagrafici e fiscali'}
-        </h2>
-      </div>
-      <p className="mt-2 text-sm leading-relaxed text-av-muted">
+    <div className="space-y-4">
+      <p className="text-sm leading-relaxed text-av-muted">
         I dati fiscali e bancari sono visibili solo a te e all&apos;amministratore. La modifica
-        dell&apos;identità, degli identificativi fiscali o dell&apos;IBAN richiede una nuova verifica
-        amministrativa.
+        dell&apos;identit&agrave;, degli identificativi fiscali o dell&apos;IBAN richiede una nuova
+        verifica amministrativa.
       </p>
 
-      {self?.fiscalCodeMasked || self?.vatNumberMasked || (includeBank && self?.ibanMasked) ? (
-        <div className="mt-4 grid gap-2 rounded-xl border border-av-line bg-av-bg-2/40 p-3 text-xs text-av-muted sm:grid-cols-3">
-          <span>Codice fiscale: <strong className="text-white">{self?.fiscalCodeMasked ?? '—'}</strong></span>
-          <span>Partita IVA: <strong className="text-white">{self?.vatNumberMasked ?? '—'}</strong></span>
-          {includeBank ? (
-            <span>IBAN: <strong className="text-white">{self?.ibanMasked ?? '—'}</strong></span>
-          ) : null}
-        </div>
-      ) : null}
+      <Disclosure
+        title="Dati anagrafici e fiscali"
+        subtitle="Nome, residenza e identificativi fiscali"
+        icon={<Lock className="h-4 w-4 text-av-green" aria-hidden="true" />}
+        badge={self?.fiscalCodeMasked ? 'Codice fiscale registrato' : 'Da completare'}
+      >
+        {self?.fiscalCodeMasked || self?.vatNumberMasked ? (
+          <div className="mb-4 grid gap-2 rounded-xl border border-av-line bg-av-bg-2/40 p-3 text-xs text-av-muted sm:grid-cols-2">
+            <span>
+              Codice fiscale: <strong className="text-white">{self?.fiscalCodeMasked ?? '—'}</strong>
+            </span>
+            <span>
+              Partita IVA: <strong className="text-white">{self?.vatNumberMasked ?? '—'}</strong>
+            </span>
+          </div>
+        ) : null}
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-2">
-        <Field label="Nome" error={errors.firstName}>
-          <input
-            className={inputCls(errors.firstName)}
-            value={form.firstName}
-            onChange={(e) => set('firstName', e.target.value)}
-          />
-        </Field>
-        <Field label="Cognome" error={errors.lastName}>
-          <input
-            className={inputCls(errors.lastName)}
-            value={form.lastName}
-            onChange={(e) => set('lastName', e.target.value)}
-          />
-        </Field>
-        <Field label="Indirizzo">
-          <input className={inputClass} value={form.address} onChange={(e) => set('address', e.target.value)} />
-        </Field>
-        <Field label="Numero civico">
-          <input className={inputClass} value={form.streetNumber} onChange={(e) => set('streetNumber', e.target.value)} />
-        </Field>
-        <Field label="Citt&agrave;">
-          <input className={inputClass} value={form.city} onChange={(e) => set('city', e.target.value)} />
-        </Field>
-        <Field label="Provincia / Stato">
-          <input className={inputClass} value={form.province} onChange={(e) => set('province', e.target.value)} />
-        </Field>
-        <Field label="CAP">
-          <input className={inputClass} value={form.postalCode} onChange={(e) => set('postalCode', e.target.value)} />
-        </Field>
-        <Field label="Paese">
-          <input className={inputClass} value={form.country} onChange={(e) => set('country', e.target.value)} />
-        </Field>
-        <Field
-          label="Codice fiscale"
-          error={errors.fiscalCode}
-          hint="Lascia vuoto per conservare il valore gi\u00e0 registrato"
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Nome" error={errors.firstName}>
+            <input
+              className={inputCls(errors.firstName)}
+              value={form.firstName}
+              onChange={(e) => set('firstName', e.target.value)}
+            />
+          </Field>
+          <Field label="Cognome" error={errors.lastName}>
+            <input
+              className={inputCls(errors.lastName)}
+              value={form.lastName}
+              onChange={(e) => set('lastName', e.target.value)}
+            />
+          </Field>
+          <Field label="Indirizzo">
+            <input className={inputClass} value={form.address} onChange={(e) => set('address', e.target.value)} />
+          </Field>
+          <Field label="Numero civico">
+            <input className={inputClass} value={form.streetNumber} onChange={(e) => set('streetNumber', e.target.value)} />
+          </Field>
+          <Field label="Citt&agrave;">
+            <input className={inputClass} value={form.city} onChange={(e) => set('city', e.target.value)} />
+          </Field>
+          <Field label="Provincia / Stato">
+            <input className={inputClass} value={form.province} onChange={(e) => set('province', e.target.value)} />
+          </Field>
+          <Field label="CAP">
+            <input className={inputClass} value={form.postalCode} onChange={(e) => set('postalCode', e.target.value)} />
+          </Field>
+          <Field label="Paese">
+            <input className={inputClass} value={form.country} onChange={(e) => set('country', e.target.value)} />
+          </Field>
+          <Field
+            label="Codice fiscale"
+            error={errors.fiscalCode}
+            hint="Lascia vuoto per conservare il valore gi\u00e0 registrato"
+          >
+            <input
+              className={inputCls(errors.fiscalCode)}
+              value={form.fiscalCode}
+              onChange={(e) => set('fiscalCode', e.target.value)}
+            />
+          </Field>
+          <Field
+            label="Partita IVA (se presente)"
+            error={errors.vatNumber}
+            hint="Lascia vuoto per conservare il valore gi\u00e0 registrato"
+          >
+            <input
+              className={inputCls(errors.vatNumber)}
+              value={form.vatNumber}
+              onChange={(e) => set('vatNumber', e.target.value)}
+            />
+          </Field>
+        </div>
+      </Disclosure>
+
+      {includeBank ? (
+        <Disclosure
+          title="Dati bancari"
+          subtitle="Coordinate bancarie per i pagamenti"
+          icon={<Banknote className="h-4 w-4 text-av-green" aria-hidden="true" />}
+          badge={self?.hasIban ? 'IBAN registrato' : 'Da completare'}
+          badgeTone={self?.hasIban ? 'default' : 'warning'}
         >
-          <input
-            className={inputCls(errors.fiscalCode)}
-            value={form.fiscalCode}
-            onChange={(e) => set('fiscalCode', e.target.value)}
-          />
-        </Field>
-        <Field
-          label="Partita IVA (se presente)"
-          error={errors.vatNumber}
-          hint="Lascia vuoto per conservare il valore gi\u00e0 registrato"
-        >
-          <input
-            className={inputCls(errors.vatNumber)}
-            value={form.vatNumber}
-            onChange={(e) => set('vatNumber', e.target.value)}
-          />
-        </Field>
-        {includeBank ? (
-          <>
+          {self?.hasIban && self?.ibanMasked ? (
+            <div className="mb-4 grid gap-2 rounded-xl border border-av-line bg-av-bg-2/40 p-3 text-xs text-av-muted sm:grid-cols-2">
+              <span>
+                IBAN: <strong className="text-white">{self.ibanMasked}</strong>
+              </span>
+              <span>
+                Beneficiario:{' '}
+                <strong className="text-white">{self.accountHolderName ?? beneficiary ?? '—'}</strong>
+              </span>
+            </div>
+          ) : (
+            <p className="mb-4 flex items-start gap-2 rounded-xl border border-av-yellow-deep/40 bg-av-yellow/[0.06] px-3 py-2 text-xs text-av-yellow/90">
+              <AlertTriangle className="mt-0.5 h-4 w-4 flex-none text-av-yellow" aria-hidden="true" />
+              <span>Nessun IBAN registrato: inseriscilo per poter ricevere le liquidazioni.</span>
+            </p>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field
               label="IBAN del conto bancario"
               error={errors.iban}
@@ -479,24 +508,29 @@ function ProfileForm({ view, includeBank }: { view: PartnerDashboardView; includ
                 aria-readonly="true"
               />
             </Field>
-          </>
-        ) : null}
-      </div>
+          </div>
+        </Disclosure>
+      ) : null}
 
-      <div className="mt-5 flex justify-end">
-        <button
-          type="button"
-          onClick={submit}
-          disabled={pending}
-          className="btn-primary w-full justify-center gap-2 shadow-glow-green-sm disabled:cursor-not-allowed sm:w-auto"
-        >
-          {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-          Salva dati
-        </button>
-      </div>
-
-      <div className="mt-4">
-        <Feedback result={feedback} />
+      <div className="rounded-2xl border border-av-line bg-av-surface/60 p-4 backdrop-blur-xl sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-av-muted">
+            Aggiorna i dati che ti interessano e conferma: i campi lasciati invariati mantengono i
+            valori gi&agrave; registrati.
+          </p>
+          <button
+            type="button"
+            onClick={submit}
+            disabled={pending}
+            className="btn-primary w-full justify-center gap-2 shadow-glow-green-sm disabled:cursor-not-allowed sm:w-auto"
+          >
+            {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Salva dati
+          </button>
+        </div>
+        <div className="mt-4">
+          <Feedback result={feedback} />
+        </div>
       </div>
     </div>
   );
@@ -531,13 +565,65 @@ function CopyLink({ link }: { link: string | null }) {
 
 function StatCard({ Icon, label, value }: { Icon: typeof Coins; label: string; value: string }) {
   return (
-    <div className="rounded-2xl border border-av-line bg-av-bg-2/40 p-4">
-      <span className="grid h-9 w-9 place-items-center rounded-lg border border-av-green-deep/40 bg-av-green/10 text-av-green">
+    <div className="min-w-0 rounded-2xl border border-av-line bg-av-bg-2/40 p-3.5 sm:p-4">
+      <span className="grid h-8 w-8 place-items-center rounded-lg border border-av-green-deep/40 bg-av-green/10 text-av-green sm:h-9 sm:w-9">
         <Icon className="h-4 w-4" aria-hidden="true" />
       </span>
-      <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-av-muted">{label}</p>
-      <p className="mt-1 font-display text-xl font-semibold text-white">{value}</p>
+      <p className="mt-2.5 text-[11px] font-semibold uppercase leading-tight tracking-wider text-av-muted">
+        {label}
+      </p>
+      <p className="mt-1 break-words font-display text-lg font-semibold tabular-nums text-white sm:text-xl">
+        {value}
+      </p>
     </div>
+  );
+}
+
+function Disclosure({
+  title,
+  subtitle,
+  icon,
+  badge,
+  badgeTone = 'default',
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  icon?: React.ReactNode;
+  badge?: string;
+  badgeTone?: 'default' | 'warning';
+  children: React.ReactNode;
+}) {
+  return (
+    <details className="group rounded-2xl border border-av-line bg-av-surface/60 backdrop-blur-xl">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 marker:content-none sm:p-5 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 items-center gap-2.5">
+          {icon}
+          <span className="min-w-0">
+            <span className="block truncate font-display text-base font-semibold text-white">{title}</span>
+            {subtitle ? <span className="mt-0.5 block truncate text-xs text-av-muted">{subtitle}</span> : null}
+          </span>
+        </span>
+        <span className="flex flex-none items-center gap-2">
+          {badge ? (
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                badgeTone === 'warning'
+                  ? 'border-av-yellow-deep/50 bg-av-yellow/[0.08] text-av-yellow'
+                  : 'border-av-line bg-av-bg-2/60 text-av-muted'
+              }`}
+            >
+              {badge}
+            </span>
+          ) : null}
+          <ChevronDown
+            className="h-4 w-4 flex-none text-av-muted transition-transform group-open:rotate-180"
+            aria-hidden="true"
+          />
+        </span>
+      </summary>
+      <div className="border-t border-av-line p-4 sm:p-5">{children}</div>
+    </details>
   );
 }
 
@@ -585,9 +671,108 @@ function PayoutRequestPanel({ view }: { view: PartnerDashboardView }) {
         className="btn-primary w-full justify-center gap-2 shadow-glow-green-sm disabled:cursor-not-allowed sm:w-auto"
       >
         {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Banknote className="h-4 w-4" />}
-        Richiedi liquidazione
+        <span>Richiedi liquidazione</span>
+        <span className="tabular-nums">
+          {formatEuroCents(view.stats.availableCommissionCents, view.stats.currency)}
+        </span>
       </button>
       <Feedback result={feedback} />
+    </div>
+  );
+}
+
+// Posizione della soglia minima sulla barra (percentuale, non un tetto massimo):
+// oltre la soglia l'avanzamento continua a crescere in modo asintotico.
+const PAYOUT_MARKER_POS = 50;
+
+function PayoutProgressCard({ view }: { view: PartnerDashboardView }) {
+  const { stats } = view;
+  const [animated, setAnimated] = useState(false);
+
+  // Animazione di ingresso eseguita UNA SOLA volta (solo transform/opacity).
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setAnimated(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  const threshold = PARTNER_PAYOUT_THRESHOLD_CENTS;
+  const available = stats.availableCommissionCents;
+  const reached = available >= threshold;
+  const missingCents = Math.max(threshold - available, 0);
+  const barPct = (() => {
+    if (!Number.isFinite(available) || available <= 0) return 0;
+    if (available < threshold) {
+      return Math.max(0, Math.min(PAYOUT_MARKER_POS, (available / threshold) * PAYOUT_MARKER_POS));
+    }
+    // Oltre la soglia: crescita continua che tende a 100% senza mai rappresentare un tetto.
+    const beyond = 1 - threshold / available;
+    return Math.max(PAYOUT_MARKER_POS, Math.min(100, PAYOUT_MARKER_POS + beyond * (100 - PAYOUT_MARKER_POS)));
+  })();
+
+  return (
+    <div className="rounded-2xl border border-av-line bg-av-surface/60 p-4 backdrop-blur-xl sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-av-muted">
+            Saldo commissioni disponibile
+          </p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-white sm:text-3xl">
+            {formatEuroCents(available, stats.currency)}
+          </p>
+        </div>
+        <span className="inline-flex flex-none items-center gap-1.5 rounded-full border border-av-green-deep/40 bg-av-green/10 px-3 py-1 text-xs font-medium text-av-green">
+          <span aria-hidden="true" className="text-base leading-none">
+            &infin;
+          </span>
+          Nessun tetto massimo
+        </span>
+      </div>
+
+      {/* Barra di liquidazione */}
+      <div className="relative mt-4 h-3 w-full overflow-hidden rounded-full bg-av-surface ring-1 ring-av-line">
+        <div
+          className="h-full origin-left rounded-full bg-gradient-to-r from-av-green-deep via-av-green to-av-green transition-transform duration-700 ease-out motion-reduce:transition-none"
+          style={{ transform: `scaleX(${animated ? barPct / 100 : 0})` }}
+          aria-hidden="true"
+        />
+        <div
+          className="absolute inset-y-0 w-px bg-white/70"
+          style={{ left: `${PAYOUT_MARKER_POS}%` }}
+          aria-hidden="true"
+        />
+      </div>
+
+      <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium text-av-muted">
+        <span>0 &euro;</span>
+        <span className="text-av-green">Soglia {PARTNER_PAYOUT_THRESHOLD_EUR} &euro;</span>
+        <span>&infin;</span>
+      </div>
+
+      <p className="mt-2 text-xs text-av-muted">
+        {reached ? (
+          <span className="font-medium text-av-green">Soglia minima raggiunta.</span>
+        ) : (
+          <>
+            Ti mancano{' '}
+            <strong className="tabular-nums text-white">{formatEuroCents(missingCents, stats.currency)}</strong>{' '}
+            per raggiungere la soglia minima di {PARTNER_PAYOUT_THRESHOLD_EUR} &euro;.
+          </>
+        )}
+      </p>
+
+      {/* Punti cumulativi: valore informativo, separato dal saldo liquidabile */}
+      <div className="mt-3 flex items-center gap-2 rounded-xl border border-av-line bg-av-bg-2/40 px-3 py-2">
+        <Coins className="h-4 w-4 flex-none text-av-green" aria-hidden="true" />
+        <p className="text-xs text-av-muted">
+          Punti cumulativi: <strong className="tabular-nums text-white">{stats.points}</strong> &middot; 1 punto
+          ogni {PARTNER_POINTS_EUR_PER_POINT} &euro; di vendite valide (valore informativo, non convertibile in
+          premi o livelli).
+        </p>
+      </div>
+
+      <p className="mt-3 text-xs text-av-muted">Nessun limite massimo alle commissioni.</p>
+
+      <PayoutRequestPanel view={view} />
     </div>
   );
 }
@@ -638,11 +823,6 @@ export default function PartnerDashboard({ view }: { view: PartnerDashboardView 
     );
   }
 
-  const progressPct = Math.min(
-    100,
-    Math.round((stats.availableCommissionCents / PARTNER_PAYOUT_THRESHOLD_CENTS) * 100),
-  );
-  const reachable = stats.availableCommissionCents >= PARTNER_PAYOUT_THRESHOLD_CENTS;
   const status = self?.status ?? null;
   const isActive = status === 'ATTIVO';
   const hasEconomicActivity =
@@ -710,81 +890,83 @@ export default function PartnerDashboard({ view }: { view: PartnerDashboardView 
 
       {showEconomics ? (
         <>
-      {/* Dashboard economica */}
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Indicatori economici compatti (griglia 2x3 su mobile, 3x2 da desktop) */}
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <StatCard Icon={TrendingUp} label="Vendite valide" value={String(stats.validSalesCount)} />
-        <StatCard Icon={BadgeEuro} label="Volume complessivo" value={formatEuroCents(stats.validSalesVolumeCents, stats.currency)} />
         <StatCard
-          Icon={Coins}
-          label={`Punti informativi (1 ogni ${PARTNER_POINTS_EUR_PER_POINT} €)`}
-          value={String(stats.points)}
+          Icon={BadgeEuro}
+          label="Volume commissionabile"
+          value={formatEuroCents(stats.validSalesVolumeCents, stats.currency)}
         />
-        <StatCard Icon={Wallet} label="Saldo commissioni disponibile" value={formatEuroCents(stats.availableCommissionCents, stats.currency)} />
-        <StatCard Icon={Clock} label="Importo in attesa" value={formatEuroCents(stats.pendingCommissionCents, stats.currency)} />
-        <StatCard Icon={Banknote} label="Totale liquidato" value={formatEuroCents(stats.paidCommissionCents, stats.currency)} />
+        <StatCard Icon={Coins} label="Punti cumulativi" value={String(stats.points)} />
+        <StatCard
+          Icon={Wallet}
+          label="Commissioni disponibili"
+          value={formatEuroCents(stats.availableCommissionCents, stats.currency)}
+        />
+        <StatCard
+          Icon={Clock}
+          label="Importo in attesa"
+          value={formatEuroCents(stats.pendingCommissionCents, stats.currency)}
+        />
+        <StatCard
+          Icon={Banknote}
+          label="Totale liquidato"
+          value={formatEuroCents(stats.paidCommissionCents, stats.currency)}
+        />
       </section>
 
-      {/* Soglia minima payout */}
-      <div className="rounded-2xl border border-av-line bg-av-surface/60 p-4 backdrop-blur-xl sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-semibold text-white">
-            Soglia minima di payout: {PARTNER_PAYOUT_THRESHOLD_EUR} €
-          </p>
-          <p className="text-sm text-av-muted">
-            {formatEuroCents(stats.availableCommissionCents, stats.currency)} / {PARTNER_PAYOUT_THRESHOLD_EUR} €
-          </p>
-        </div>
-        <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-av-bg-2/70">
-          <div
-            className="h-full rounded-full bg-av-green transition-all"
-            style={{ width: `${progressPct}%` }}
-            aria-hidden="true"
-          />
-        </div>
-        <p className="mt-2 text-xs text-av-muted">
-          {reachable
-            ? 'Nessun tetto massimo alle commissioni: l’intero saldo disponibile può essere richiesto in liquidazione.'
-            : 'Il payout si richiede al raggiungimento della soglia minima. Nessun tetto massimo alle commissioni.'}
-        </p>
-        <PayoutRequestPanel view={view} />
-      </div>
+      {/* Liquidazione: barra premium con soglia minima (nessun tetto massimo) */}
+      <PayoutProgressCard view={view} />
 
       {/* Storico */}
       <section className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-av-line bg-av-surface/60 p-4 backdrop-blur-xl sm:p-5">
-          <h2 className="font-display text-base font-semibold text-white">Storico commissioni</h2>
+        <Disclosure
+          title="Storico commissioni"
+          subtitle="Movimenti maturati e relativo importo"
+          icon={<Coins className="h-4 w-4 text-av-green" aria-hidden="true" />}
+          badge={`${view.commissionHistory.length} movimenti`}
+        >
           {view.commissionHistory.length === 0 ? (
-            <p className="mt-3 text-sm text-av-muted">Nessuna commissione registrata.</p>
+            <p className="text-sm text-av-muted">Nessuna commissione registrata.</p>
           ) : (
-            <ul className="mt-3 divide-y divide-av-line text-sm">
+            <ul className="divide-y divide-av-line text-sm">
               {view.commissionHistory.map((c) => (
                 <li key={c.id} className="flex items-center justify-between gap-3 py-2.5">
                   <span className="min-w-0 truncate text-av-muted">
                     {new Date(c.dateIso).toLocaleDateString('it-IT')} · {c.description}
                   </span>
-                  <span className="flex-none text-white">{formatEuroCents(c.amountCents, c.currency)}</span>
+                  <span className="flex-none tabular-nums text-white">
+                    {formatEuroCents(c.amountCents, c.currency)}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
-        </div>
-        <div className="rounded-2xl border border-av-line bg-av-surface/60 p-4 backdrop-blur-xl sm:p-5">
-          <h2 className="font-display text-base font-semibold text-white">Storico payout</h2>
+        </Disclosure>
+        <Disclosure
+          title="Storico liquidazioni"
+          subtitle="Payout richiesti ed erogati"
+          icon={<Banknote className="h-4 w-4 text-av-green" aria-hidden="true" />}
+          badge={`${view.payoutHistory.length} movimenti`}
+        >
           {view.payoutHistory.length === 0 ? (
-            <p className="mt-3 text-sm text-av-muted">Nessun payout registrato.</p>
+            <p className="text-sm text-av-muted">Nessun payout registrato.</p>
           ) : (
-            <ul className="mt-3 divide-y divide-av-line text-sm">
+            <ul className="divide-y divide-av-line text-sm">
               {view.payoutHistory.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
                   <span className="min-w-0 truncate text-av-muted">
                     {new Date(p.dateIso).toLocaleDateString('it-IT')} · {p.status}
                   </span>
-                  <span className="flex-none text-white">{formatEuroCents(p.amountCents, p.currency)}</span>
+                  <span className="flex-none tabular-nums text-white">
+                    {formatEuroCents(p.amountCents, p.currency)}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </Disclosure>
       </section>
         </>
       ) : null}

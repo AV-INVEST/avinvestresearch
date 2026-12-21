@@ -254,6 +254,17 @@ export interface PartnerDashboardStats {
   currency: string;
 }
 
+/**
+ * Identità Partner minimale per le CTA pubbliche: sessione + stato profilo,
+ * senza esporre dati personali né contabili. Usata dalla pagina `/partner`
+ * per scegliere l'invito corretto senza query duplicate.
+ */
+export interface PartnerPublicIdentity {
+  authenticated: boolean;
+  hasProfile: boolean;
+  status: PartnerStatus | null;
+}
+
 export interface PartnerDashboardView {
   hasProfile: boolean;
   self: PartnerSelfView | null;
@@ -365,6 +376,8 @@ export interface PartnerAdminDetail extends PartnerAdminListRow {
   regolamentoVersion: string;
   regolamentoAcceptedAtIso: string;
   statusUpdatedAtIso: string;
+  /** Data dell'ultima verifica amministrativa dell'identità fiscale (null se non verificata). */
+  fiscalVerifiedAtIso: string | null;
   stats: PartnerDashboardStats;
   decisions: PartnerAdminDecisionRow[];
   commissionHistory: PartnerCommissionHistoryItem[];

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, useTransition } from 'react';
+import { useCallback, useEffect, useState, useTransition, type ReactNode } from 'react';
 import {
   AlertTriangle,
   Ban,
@@ -23,6 +23,8 @@ import {
   type PartnerAdminListResult,
   type PartnerAdminPayoutAction,
   type PartnerAdminPayoutRow,
+  type PartnerCommissionHistoryItem,
+  type PartnerPayoutHistoryItem,
   type PartnerStatus,
 } from '@/lib/partner/program-shared';
 import {
@@ -62,7 +64,6 @@ function actionsFor(status: PartnerStatus): ActionDef[] {
       ];
     case 'ATTIVO':
       return [
-        { action: 'RECHECK_IDENTITY', label: 'Ri-verifica identità', Icon: ShieldCheck, requireReason: false },
         { action: 'SUSPEND', label: 'Sospendi', Icon: PauseCircle, requireReason: true },
         { action: 'BAN', label: 'Escludi', Icon: Ban, requireReason: true, danger: true },
       ];
@@ -96,6 +97,94 @@ const PAYOUT_STATUS_LABELS: Record<PartnerAdminPayoutRow['status'], string> = {
   PAID: 'Liquidata',
   REJECTED: 'Rifiutata',
 };
+
+/** Traduzione delle azioni tecniche dello storico decisioni amministrative. */
+const DECISION_ACTION_LABELS: Record<string, string> = {
+  SUBMITTED: 'Richiesta inviata',
+  APPROVED: 'Partner approvato',
+  REJECTED: 'Richiesta rifiutata',
+  IDENTITY_RECHECK: 'Identità ri-verificata',
+  SUSPENDED: 'Partner sospeso',
+  REACTIVATED: 'Partner riattivato',
+  BANNED: 'Partner escluso',
+};
+
+const COMMISSION_STATE_LABELS: Record<PartnerCommissionHistoryItem['state'], string> = {
+  AVAILABLE: 'Disponibile',
+  PENDING: 'In attesa',
+  PAID: 'Liquidata',
+  REVERSED: 'Rettificata',
+};
+
+function statusLabel(status: PartnerStatus | null): string {
+  return status ? PARTNER_STATUS_LABELS[status] : '—';
+}
+
+/** Sezione richiudibile nativa (<details>), chiusa di default, con contatore. */
+function ExpandableSection({
+  title,
+  Icon,
+  count,
+  children,
+}: {
+  title: string;
+  Icon: typeof CheckCircle2;
+  count?: number;
+  children: ReactNode;
+}) {
+  return (
+    <details className="border-t border-av-line pt-3">
+      <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wider text-av-muted marker:text-av-green">
+        <span className="inline-flex items-center gap-2">
+          <Icon className="h-3.5 w-3.5 flex-none text-av-green" aria-hidden="true" />
+          {title}
+          {typeof count === 'number' ? <span className="font-normal normal-case">({count})</span> : null}
+        </span>
+      </summary>
+      <div className="mt-2">{children}</div>
+    </details>
+  );
+}
+
+/**
+ * Elenco lungo con rivelazione incrementale lato client: mostra i primi `initial`
+ * elementi e, su richiesta esplicita, ne aggiunge altri `step`. Nessuna richiesta
+ * di rete: i dati sono già contenuti nel dettaglio.
+ */
+function IncrementalList<T>({
+  items,
+  emptyLabel,
+  initial = 8,
+  step = 8,
+  renderItem,
+}: {
+  items: T[];
+  emptyLabel: string;
+  initial?: number;
+  step?: number;
+  renderItem: (item: T) => ReactNode;
+}) {
+  const [visible, setVisible] = useState(initial);
+  if (items.length === 0) {
+    return <p className="text-xs text-av-muted">{emptyLabel}</p>;
+  }
+  const shown = items.slice(0, visible);
+  const remaining = items.length - shown.length;
+  return (
+    <div>
+      <ul className="space-y-2 text-xs">{shown.map(renderItem)}</ul>
+      {remaining > 0 ? (
+        <button
+          type="button"
+          onClick={() => setVisible((v) => v + step)}
+          className="mt-2 rounded-lg border border-av-line px-3 py-1.5 text-xs font-medium text-av-muted transition-colors hover:text-white"
+        >
+          Mostra altri ({remaining})
+        </button>
+      ) : null}
+    </div>
+  );
+}
 
 function PayoutManager() {
   const [rows, setRows] = useState<PartnerAdminPayoutRow[]>([]);
@@ -463,7 +552,7 @@ export default function PartnerRequests({ initial }: { initial: PartnerAdminList
         {listPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin text-av-muted" /> : null}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         {/* Elenco */}
         <div className="rounded-2xl border border-av-line bg-av-surface/60 p-4 backdrop-blur-xl">
           <p className="flex items-center gap-2 text-sm font-semibold text-white">
@@ -512,31 +601,87 @@ export default function PartnerRequests({ initial }: { initial: PartnerAdminList
             </p>
           ) : detail ? (
             <div className="space-y-4">
-              <div>
-                <p className="font-display text-lg font-semibold text-white">
-                  {detail.firstName} {detail.lastName}
-                </p>
-                <p className="text-xs text-av-muted">
-                  {detail.email} · account: {detail.userEmail}
-                </p>
-                <p className="mt-1 text-xs text-av-muted">
-                  Codice Partner: <span className="font-mono text-white">{detail.partnerCode ?? '—'}</span> ·
-                  residenza fiscale: {detail.fiscalResidenceCountry}
-                </p>
+              {/* Intestazione essenziale (sempre visibile) */}
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-display text-lg font-semibold text-white">
+                    {detail.firstName} {detail.lastName}
+                  </p>
+                  <p className="text-xs text-av-muted">
+                    {detail.email} · account: {detail.userEmail}
+                  </p>
+                </div>
+                <span
+                  className={`flex-none rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_ACCENT[detail.status]}`}
+                >
+                  {PARTNER_STATUS_LABELS[detail.status]}
+                </span>
               </div>
 
-              <div className="grid gap-2 rounded-xl border border-av-line bg-av-bg-2/40 p-3 text-xs text-av-muted">
-                <span>Codice fiscale: <strong className="text-white">{detail.fiscalCode ?? '—'}</strong></span>
-                <span>Partita IVA: <strong className="text-white">{detail.vatNumber ?? '—'}</strong></span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-av-muted">
                 <span>
-                  Residenza: {[detail.address, detail.streetNumber, detail.city, detail.province, detail.postalCode, detail.country]
-                    .filter(Boolean)
-                    .join(', ') || '—'}
+                  Codice Partner: <span className="font-mono text-white">{detail.partnerCode ?? '—'}</span>
                 </span>
-                <span>IBAN: <strong className="text-white">{detail.iban ?? '—'}</strong></span>
-                <span>Intestatario: <strong className="text-white">{detail.accountHolderName ?? '—'}</strong></span>
-                <span>Regolamento accettato: v{detail.regolamentoVersion} · {formatDate(detail.regolamentoAcceptedAtIso)}</span>
+                <span>Residenza fiscale: {detail.fiscalResidenceCountry}</span>
               </div>
+
+              {/* Stato della verifica dell'identità */}
+              {detail.fiscalVerifiedAtIso ? (
+                <div className="rounded-xl border border-av-green-deep/50 bg-av-green/[0.06] px-3 py-2.5 text-xs">
+                  <p className="flex items-center gap-2 font-semibold text-av-green">
+                    <ShieldCheck className="h-4 w-4 flex-none" aria-hidden="true" /> Identità verificata
+                  </p>
+                  <p className="mt-1 text-av-muted">
+                    Conferma amministrativa dell&apos;identità fiscale registrata il{' '}
+                    {formatDate(detail.fiscalVerifiedAtIso)}. Non &egrave; una verifica automatica presso enti
+                    pubblici n&eacute; una verifica dei dati bancari: quest&apos;ultima &egrave; tracciata a parte nelle
+                    liquidazioni.
+                  </p>
+                </div>
+              ) : detail.status === 'BANNATO' ? (
+                <div className="rounded-xl border border-red-500/40 bg-red-500/[0.06] px-3 py-2.5 text-xs text-red-300">
+                  <p className="flex items-center gap-2 font-semibold">
+                    <AlertTriangle className="h-4 w-4 flex-none" aria-hidden="true" /> Identità non confermata
+                  </p>
+                  <p className="mt-1 text-av-muted">
+                    Profilo escluso dal programma: la conferma dell&apos;identità non &egrave; disponibile.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-av-yellow-deep/50 bg-av-yellow/[0.06] px-3 py-2.5 text-xs">
+                  <p className="flex items-center gap-2 font-semibold text-av-yellow">
+                    <AlertTriangle className="h-4 w-4 flex-none" aria-hidden="true" /> Identità da verificare
+                  </p>
+                  <p className="mt-1 text-av-muted">
+                    L&apos;identità fiscale del partner non risulta ancora confermata dall&apos;amministratore.
+                    {detail.status === 'RIFIUTATO'
+                      ? ' Il profilo è rifiutato: la conferma è disponibile solo per profili attivi o in attesa.'
+                      : ' Finché non è verificata, le richieste di liquidazione restano bloccate.'}
+                  </p>
+                  {detail.status === 'RIFIUTATO' ? null : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        runAction({
+                          action: 'RECHECK_IDENTITY',
+                          label: 'Conferma identità',
+                          Icon: ShieldCheck,
+                          requireReason: false,
+                        })
+                      }
+                      className="mt-2 inline-flex items-center gap-2 rounded-xl border border-av-green-deep/50 bg-av-green/10 px-3.5 py-2 text-sm font-medium text-av-green transition-colors hover:bg-av-green/15 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {actionPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                      )}
+                      Conferma identità
+                    </button>
+                  )}
+                </div>
+              )}
 
               {detail.statsUnavailable ? (
                 <p className="flex items-center gap-2 rounded-xl border border-red-500/40 bg-red-500/[0.06] px-3 py-2 text-xs text-red-300">
@@ -611,29 +756,85 @@ export default function PartnerRequests({ initial }: { initial: PartnerAdminList
                 )}
               </div>
 
-              {/* Storico decisioni */}
-              <div className="border-t border-av-line pt-3">
-                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-av-muted">
-                  <ShieldCheck className="h-3.5 w-3.5 text-av-green" aria-hidden="true" /> Storico decisioni
-                </p>
-                {detail.decisions.length === 0 ? (
-                  <p className="mt-2 text-xs text-av-muted">Nessuna decisione registrata.</p>
-                ) : (
-                  <ul className="mt-2 space-y-2 text-xs">
-                    {detail.decisions.map((d) => (
-                      <li key={d.id} className="rounded-lg border border-av-line bg-av-bg-2/40 p-2.5">
-                        <p className="text-white">
-                          {d.action} · {d.previousStatus ?? '—'} → {d.newStatus}
-                        </p>
-                        <p className="mt-0.5 text-av-muted">
-                          {formatDate(d.createdAtIso)} · {d.adminEmail}
-                        </p>
-                        {d.reason ? <p className="mt-1 text-av-muted">“{d.reason}”</p> : null}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              {/* Sezioni espandibili (chiuse di default) */}
+              <ExpandableSection title="Dati anagrafici e fiscali" Icon={Users}>
+                <div className="grid gap-2 rounded-xl border border-av-line bg-av-bg-2/40 p-3 text-xs text-av-muted">
+                  <span>Codice fiscale: <strong className="text-white">{detail.fiscalCode ?? '—'}</strong></span>
+                  <span>Partita IVA: <strong className="text-white">{detail.vatNumber ?? '—'}</strong></span>
+                  <span>
+                    Residenza: {[detail.address, detail.streetNumber, detail.city, detail.province, detail.postalCode, detail.country]
+                      .filter(Boolean)
+                      .join(', ') || '—'}
+                  </span>
+                  <span>Regolamento accettato: v{detail.regolamentoVersion} · {formatDate(detail.regolamentoAcceptedAtIso)}</span>
+                </div>
+              </ExpandableSection>
+
+              <ExpandableSection title="Dati bancari" Icon={Banknote}>
+                <div className="grid gap-2 rounded-xl border border-av-line bg-av-bg-2/40 p-3 text-xs text-av-muted">
+                  <span>IBAN: <strong className="text-white">{detail.iban ?? '—'}</strong></span>
+                  <span>Intestatario: <strong className="text-white">{detail.accountHolderName ?? '—'}</strong></span>
+                </div>
+              </ExpandableSection>
+
+              <ExpandableSection title="Commissioni" Icon={Banknote} count={detail.commissionHistory.length}>
+                <IncrementalList
+                  items={detail.commissionHistory}
+                  emptyLabel="Nessun movimento commissioni registrato."
+                  renderItem={(c) => (
+                    <li
+                      key={c.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-av-line bg-av-bg-2/40 p-2.5"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-white">{c.description}</span>
+                        <span className="block text-av-muted">
+                          {formatDate(c.dateIso)} · {COMMISSION_STATE_LABELS[c.state]}
+                        </span>
+                      </span>
+                      <span className="flex-none text-white">{formatEuroCents(c.amountCents, c.currency)}</span>
+                    </li>
+                  )}
+                />
+              </ExpandableSection>
+
+              <ExpandableSection title="Liquidazioni" Icon={Banknote} count={detail.payoutHistory.length}>
+                <IncrementalList
+                  items={detail.payoutHistory}
+                  emptyLabel="Nessuna liquidazione registrata."
+                  renderItem={(p) => (
+                    <li
+                      key={p.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-av-line bg-av-bg-2/40 p-2.5"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-white">{formatDate(p.dateIso)}</span>
+                        <span className="block text-av-muted">{PAYOUT_STATUS_LABELS[p.status]}</span>
+                      </span>
+                      <span className="flex-none text-white">{formatEuroCents(p.amountCents, p.currency)}</span>
+                    </li>
+                  )}
+                />
+              </ExpandableSection>
+
+              <ExpandableSection title="Storico decisioni" Icon={ShieldCheck} count={detail.decisions.length}>
+                <IncrementalList
+                  items={detail.decisions}
+                  emptyLabel="Nessuna decisione registrata."
+                  renderItem={(d) => (
+                    <li key={d.id} className="rounded-lg border border-av-line bg-av-bg-2/40 p-2.5">
+                      <p className="text-white">
+                        {DECISION_ACTION_LABELS[d.action] ?? d.action} · {statusLabel(d.previousStatus)} →{' '}
+                        {statusLabel(d.newStatus)}
+                      </p>
+                      <p className="mt-0.5 text-av-muted">
+                        {formatDate(d.createdAtIso)} · {d.adminEmail}
+                      </p>
+                      {d.reason ? <p className="mt-1 text-av-muted">“{d.reason}”</p> : null}
+                    </li>
+                  )}
+                />
+              </ExpandableSection>
 
               <div className="border-t border-av-line pt-3">
                 <p className="flex items-center gap-2 text-xs text-av-muted">

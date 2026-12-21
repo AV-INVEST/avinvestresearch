@@ -18,6 +18,7 @@ import {
   type PartnerDetailsInput,
   type PartnerDashboardStats,
   type PartnerDashboardView,
+  type PartnerPublicIdentity,
   type PartnerSelfView,
 } from '@/lib/partner/program-shared';
 import {
@@ -35,6 +36,37 @@ import { loadPartnerBalances, reservePayoutLedger, lockPartnerTx, findBannedIden
 async function currentUserEmail(): Promise<string | null> {
   const session = await auth().catch(() => null);
   return normalizeEmail(session?.user?.email);
+}
+
+/**
+ * Protezione server-side contro gli invii ripetuti abusivi della richiesta di
+ * adesione: al massimo 3 richieste in 24 ore per lo stesso profilo, calcolate
+ * riutilizzando lo storico delle decisioni esistente. Nessun servizio esterno
+ * e nessun polling: una singola correzione dopo un rifiuto resta sempre
+ * possibile.
+ */
+const PARTNER_APPLICATION_MAX_PER_WINDOW = 3;
+const PARTNER_APPLICATION_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Identità Partner minimale per le CTA pubbliche. Distingue utente anonimo,
+ * autenticato senza profilo e autenticato con profilo (con il relativo stato),
+ * con una sola lettura mirata del profilo. Fail-safe: in caso di errore o di
+ * database non disponibile non viene esposto alcun profilo.
+ */
+export async function getPartnerPublicIdentity(): Promise<PartnerPublicIdentity> {
+  const email = await currentUserEmail();
+  if (!email) return { authenticated: false, hasProfile: false, status: null };
+  if (!isDatabaseConfigured()) return { authenticated: true, hasProfile: false, status: null };
+  try {
+    const profile = await prisma.partnerProfile.findUnique({
+      where: { userEmail: email },
+      select: { status: true },
+    });
+    return { authenticated: true, hasProfile: Boolean(profile), status: profile?.status ?? null };
+  } catch {
+    return { authenticated: true, hasProfile: false, status: null };
+  }
 }
 
 function toSelfView(
@@ -508,6 +540,22 @@ export async function submitPartnerApplication(
           if (!fresh || fresh.status !== 'RIFIUTATO') {
             return { ok: false, error: 'Esiste già una richiesta o un profilo Partner attivo.' };
           }
+          // Anti-abuso proporzionato: limita gli invii ripetuti nel tempo
+          // riutilizzando lo storico delle decisioni già registrato.
+          const recentSubmissions = await tx.partnerDecision.count({
+            where: {
+              partnerId: existing.id,
+              action: 'SUBMITTED',
+              createdAt: { gte: new Date(now.getTime() - PARTNER_APPLICATION_WINDOW_MS) },
+            },
+          });
+          if (recentSubmissions >= PARTNER_APPLICATION_MAX_PER_WINDOW) {
+            return {
+              ok: false,
+              error:
+                'Hai inviato troppe richieste di adesione nelle ultime 24 ore. Riprova più tardi.',
+            };
+          }
         }
         const profile = existing
           ? await tx.partnerProfile.update({ where: { id: existing.id }, data })
@@ -601,8 +649,19 @@ export async function updateMyPartnerDetails(
     const bankChanged = nextIban !== profile.iban;
 
     const now = new Date();
-    const blocked = await prisma.$transaction(async (tx): Promise<boolean> => {
+    const outcome = await prisma.$transaction(async (tx): Promise<'ok' | 'banned-conflict' | 'state-changed'> => {
       await lockPartnerTx(tx, profile.id);
+
+      // Rilettura dello stato aggiornato SOTTO lock: una decisione
+      // amministrativa concorrente (esclusione/rifiuto) non deve essere
+      // sovrascritta da una modifica anagrafica o fiscale.
+      const fresh = await tx.partnerProfile.findUnique({
+        where: { id: profile.id },
+        select: { status: true },
+      });
+      if (!fresh || fresh.status === 'BANNATO' || fresh.status === 'RIFIUTATO') {
+        return 'state-changed';
+      }
 
       // Anti-elusione: la modifica degli identificativi fiscali non deve
       // consentire di assumere l'identità di un profilo escluso (BANNATO),
@@ -613,7 +672,7 @@ export async function updateMyPartnerDetails(
           fiscalCodeNormalized: nextFiscalCanonical,
           vatNumberNormalized: nextVatNumber ?? null,
         });
-        if (bannedMatch) return true;
+        if (bannedMatch) return 'banned-conflict';
       }
 
       await tx.partnerProfile.update({
@@ -654,8 +713,8 @@ export async function updateMyPartnerDetails(
           data: {
             partnerId: profile.id,
             action: 'IDENTITY_RECHECK',
-            previousStatus: profile.status,
-            newStatus: profile.status,
+            previousStatus: fresh.status,
+            newStatus: fresh.status,
             reason: identityChanged
               ? 'Modifica dell\u2019identità effettiva: nuova verifica richiesta.'
               : 'Modifica degli identificativi fiscali: nuova verifica richiesta.',
@@ -671,14 +730,20 @@ export async function updateMyPartnerDetails(
           data: { verificationRequired: true },
         });
       }
-      return false;
+      return 'ok';
     });
 
-    if (blocked) {
+    if (outcome === 'banned-conflict') {
       return {
         ok: false,
         error:
           'Non è possibile procedere: gli identificativi fiscali indicati risultano associati a un profilo escluso dal programma.',
+      };
+    }
+    if (outcome === 'state-changed') {
+      return {
+        ok: false,
+        error: 'Il profilo è cambiato nel frattempo. Ricarica la pagina e riprova.',
       };
     }
 

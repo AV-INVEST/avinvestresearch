@@ -16,6 +16,7 @@ import { siteConfig } from '@/config/siteConfig';
 import SaleAvailabilityBadge from '@/components/sales/SaleAvailabilityBadge';
 import { useSale } from '@/lib/sales/sales-client';
 import { isSalePurchasable } from '@/lib/sales/sales-shared';
+import PartnerCodeField, { isPartnerCodeValid, normalizePartnerCode } from '@/components/partner/PartnerCodeField';
 
 type CourseCheckoutSlug = 'foundations' | 'trading-lab' | 'complete-academy';
 
@@ -79,6 +80,7 @@ export default function CourseCheckoutButton({ slug, variant = 'green', pending 
   const [acceptDigital, setAcceptDigital] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [partnerCode, setPartnerCode] = useState('');
 
   useEffect(() => {
     setMounted(true);
@@ -103,6 +105,7 @@ export default function CourseCheckoutButton({ slug, variant = 'green', pending 
       }
       setAcceptTerms(false);
       setAcceptDigital(false);
+      setPartnerCode('');
       setModalOpen(true);
     } catch (err) {
       setState('error');
@@ -114,6 +117,7 @@ export default function CourseCheckoutButton({ slug, variant = 'green', pending 
 
   const onSubmitConsent = useCallback(async () => {
     if (!acceptTerms || !acceptDigital) return;
+    if (partnerCode.trim() && !isPartnerCodeValid(partnerCode)) return;
     setSubmitting(true);
     setErrorMsg(null);
     const consentAcceptedAt = new Date().toISOString();
@@ -126,6 +130,7 @@ export default function CourseCheckoutButton({ slug, variant = 'green', pending 
           consentTermsVersion: CONSENT_TERMS_VERSION,
           consentDigitalWithdrawalVersion: CONSENT_DIGITAL_WITHDRAWAL_VERSION,
           consentAcceptedAt,
+          partnerCode: partnerCode.trim() ? normalizePartnerCode(partnerCode) : undefined,
         }),
       });
       const payload = (await resp.json().catch(() => ({}))) as {
@@ -156,7 +161,7 @@ export default function CourseCheckoutButton({ slug, variant = 'green', pending 
     } finally {
       setSubmitting(false);
     }
-  }, [slug, acceptTerms, acceptDigital]);
+  }, [slug, acceptTerms, acceptDigital, partnerCode]);
 
   const closeModal = useCallback(() => {
     if (submitting) return;
@@ -180,6 +185,7 @@ export default function CourseCheckoutButton({ slug, variant = 'green', pending 
   const isLoading = state === 'loading';
   const hasError = state === 'error';
   const bothChecked = acceptTerms && acceptDigital;
+  const partnerCodeOk = !partnerCode.trim() || isPartnerCodeValid(partnerCode);
 
   const sale = useSale(slug);
   // Le sessioni Stripe già avviate (pending) continuano normalmente, anche con
@@ -345,6 +351,15 @@ export default function CourseCheckoutButton({ slug, variant = 'green', pending 
                     </label>
                   </div>
 
+                  <div className="mt-3 sm:mt-4">
+                    <PartnerCodeField
+                      idPrefix={`course-consent-${slug}`}
+                      value={partnerCode}
+                      onChange={setPartnerCode}
+                      disabled={submitting}
+                    />
+                  </div>
+
                   <div
                     className={`max-sm:sr-only mt-4 flex items-start gap-2 rounded-lg border px-3 py-1.5 text-xs sm:mt-5 sm:rounded-xl sm:py-2 ${
                       bothChecked
@@ -378,8 +393,8 @@ export default function CourseCheckoutButton({ slug, variant = 'green', pending 
                   <button
                     type="button"
                     onClick={onSubmitConsent}
-                    disabled={!bothChecked || submitting}
-                    aria-disabled={!bothChecked || submitting}
+                    disabled={!bothChecked || !partnerCodeOk || submitting}
+                    aria-disabled={!bothChecked || !partnerCodeOk || submitting}
                     className={`${styles.confirmBtn} min-w-0 flex-1 items-center justify-center gap-1.5 sm:flex-none sm:w-auto sm:gap-2 disabled:opacity-50 disabled:cursor-not-allowed`}
                   >
                     {submitting ? (

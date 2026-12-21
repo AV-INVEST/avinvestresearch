@@ -13,11 +13,6 @@ const CF_ODD_MAP: Record<string, number> = {
   U: 16, V: 10, W: 22, X: 25, Y: 24, Z: 23,
 };
 
-/** Sostituzioni di omocodia: cifra → lettera. */
-const OMOCODIA_MAP: Record<string, string> = {
-  L: '0', M: '1', N: '2', P: '3', Q: '4', R: '5', S: '6', T: '7', U: '8', V: '9',
-};
-
 /**
  * Struttura di un codice fiscale italiano di persona fisica (16 caratteri).
  * Le posizioni numeriche ammettono anche le lettere di omocodia.
@@ -25,34 +20,17 @@ const OMOCODIA_MAP: Record<string, string> = {
 const CF_STRUCTURE = /^[A-Z]{6}[0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/;
 
 /**
- * Posizioni (0-based) che possono subire omocodia: anno (6,7), giorno (9,10) e
- * le tre cifre del codice catastale (12,13,14). Il carattere del mese (8) e la
- * lettera del catastale (11) NON sono coinvolti: decodificarli corromperebbe il
- * checksum di codici fiscali validi.
- */
-const OMOCODIA_POSITIONS = [6, 7, 9, 10, 12, 13, 14] as const;
-
-/** Decodifica le cifre sostituite da omocodia, riportando le cifre reali. */
-function decodeOmocodia(cf: string): string {
-  const chars = cf.split('');
-  for (const pos of OMOCODIA_POSITIONS) {
-    const c = chars[pos];
-    if (OMOCODIA_MAP[c]) chars[pos] = OMOCODIA_MAP[c];
-  }
-  return chars.join('');
-}
-
-/**
  * Verifica un codice fiscale italiano di persona fisica: struttura a 16
- * caratteri e carattere di controllo calcolato sui caratteri effettivamente
- * presenti (dopo la decodifica dell'omocodia).
+ * caratteri e carattere di controllo. Il carattere di controllo è calcolato
+ * sui caratteri EFFETTIVAMENTE presenti nel codice, comprese le lettere di
+ * omocodia: la decodifica NON deve intervenire sul calcolo, altrimenti
+ * verrebbero rifiutati codici omocodici reali e accettati codici non validi.
  */
 export function isValidItalianFiscalCode(cf: string): boolean {
   if (typeof cf !== 'string' || !CF_STRUCTURE.test(cf)) return false;
-  const decoded = decodeOmocodia(cf);
   let sum = 0;
   for (let i = 0; i < 15; i++) {
-    const ch = decoded[i];
+    const ch = cf[i];
     if (i % 2 === 0) {
       // posizioni dispari (1-based)
       const v = CF_ODD_MAP[ch];
@@ -65,7 +43,7 @@ export function isValidItalianFiscalCode(cf: string): boolean {
     }
   }
   const expected = String.fromCharCode(65 + (sum % 26));
-  return decoded[15] === expected;
+  return cf[15] === expected;
 }
 
 /**
@@ -83,15 +61,15 @@ export function normalizeFiscalCode(raw: string | null | undefined): string | nu
 }
 
 /**
- * Forma canonica del codice fiscale: identica al valore normalizzato ma con le
- * cifre di omocodia ricondotte alla cifra reale (es. L→0). Usata come chiave
- * anti-elusione, così le varianti di omocodia della stessa persona collassano
- * allo stesso identificativo. Restituisce null se il codice non è valido.
+ * Forma canonica del codice fiscale: coincide con il valore normalizzato.
+ * NON riconduce le lettere di omocodia alla cifra reale: due codici fiscali
+ * omocodici distinti possono appartenere a persone differenti e non devono
+ * essere trattati come la stessa identità. Usata come chiave anti-elusione,
+ * conserva quindi la distinzione tra codici omocodici diversi. Restituisce
+ * null se il codice non è valido.
  */
 export function canonicalFiscalCode(raw: string | null | undefined): string | null {
-  const clean = normalizeFiscalCode(raw);
-  if (!clean) return null;
-  return decodeOmocodia(clean);
+  return normalizeFiscalCode(raw);
 }
 
 /** Verifica una partita IVA italiana: 11 cifre con carattere di controllo. */

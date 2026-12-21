@@ -201,6 +201,7 @@ export async function adminGetPartnerDetail(
       regolamentoVersion: profile.regolamentoVersion,
       regolamentoAcceptedAtIso: profile.regolamentoAcceptedAt.toISOString(),
       statusUpdatedAtIso: profile.updatedAt.toISOString(),
+      fiscalVerifiedAtIso: profile.fiscalVerifiedAt ? profile.fiscalVerifiedAt.toISOString() : null,
       stats,
       decisions,
       commissionHistory,
@@ -271,6 +272,7 @@ export async function adminDecidePartner(input: {
           id: true,
           status: true,
           partnerCode: true,
+          fiscalVerifiedAt: true,
           fiscalCodeNormalized: true,
           vatNumberNormalized: true,
         },
@@ -281,6 +283,15 @@ export async function adminDecidePartner(input: {
       if (action === 'RECHECK_IDENTITY') {
         if (profile.status === 'BANNATO' || profile.status === 'RIFIUTATO') {
           return { ok: false, error: 'Transizione non consentita dallo stato attuale.' };
+        }
+        // Evita verifiche duplicate: se l'identità è già verificata non si
+        // registra una nuova ri-verifica (nessuna azione ridondante e nessuna
+        // voce duplicata nello storico, anche in caso di richieste concorrenti).
+        if (profile.fiscalVerifiedAt) {
+          return {
+            ok: false,
+            error: 'L\u2019identità risulta già verificata: nessuna nuova verifica necessaria.',
+          };
         }
         // Anti-elusione: la ri-verifica non deve avallare identificativi fiscali
         // già associati a un profilo escluso dal programma.

@@ -6,7 +6,11 @@ import { getStripeClient } from '@/lib/stripe/client';
 import { getLiveEventPriceId } from '@/lib/stripe/live-event-pricing';
 import { upsertPendingLiveEventTicket } from '@/lib/stripe/live-event-sync';
 import { normalizeEmail } from '@/lib/stripe/normalize';
-import { resolvePartnerReferralFromCookies } from '@/lib/partner/attribution';
+import {
+  resolvePartnerReferral,
+  resolvePartnerReferralFromCookies,
+  type ResolvedPartnerReferral,
+} from '@/lib/partner/attribution';
 import { siteConfig } from '@/config/siteConfig';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 import {
@@ -29,6 +33,8 @@ interface EventCheckoutPayload {
   eventId?: unknown;
   consentTermsVersion?: unknown;
   consentAcceptedAt?: unknown;
+  /** Codice Partner inserito volontariamente dal cliente (opzionale). */
+  partnerCode?: unknown;
 }
 
 const CONSENT_VERSION_RE = /^v[0-9]+(\.[0-9]+)?$/;
@@ -176,10 +182,12 @@ async function readPayload(req: Request): Promise<EventCheckoutPayload> {
     const eventId = fd.get('eventId');
     const consentTermsVersion = fd.get('consentTermsVersion');
     const consentAcceptedAt = fd.get('consentAcceptedAt');
+    const partnerCode = fd.get('partnerCode');
     return {
       eventId: typeof eventId === 'string' ? eventId : undefined,
       consentTermsVersion: typeof consentTermsVersion === 'string' ? consentTermsVersion : undefined,
       consentAcceptedAt: typeof consentAcceptedAt === 'string' ? consentAcceptedAt : undefined,
+      partnerCode: typeof partnerCode === 'string' ? partnerCode : undefined,
     };
   }
   return (await req.json()) as EventCheckoutPayload;
@@ -238,6 +246,29 @@ async function handle(req: Request): Promise<Response> {
     );
   }
 
+  // Attribuzione ibrida — codice Partner volontario, validato lato server.
+  // Un codice non valido NON viene sostituito in silenzio: il cliente può
+  // correggerlo o rimuoverlo. Prevale sul referral automatico da cookie.
+  let voluntaryPartnerRef: ResolvedPartnerReferral | null = null;
+  const rawVoluntaryCode =
+    typeof payload.partnerCode === 'string' ? payload.partnerCode.trim() : '';
+  if (rawVoluntaryCode.length > 0) {
+    const normalizedCode = rawVoluntaryCode.replace(/\s+/g, '').toUpperCase();
+    voluntaryPartnerRef = await resolvePartnerReferral(
+      normalizedCode,
+      new Date().toISOString(),
+    ).catch(() => null);
+    if (!voluntaryPartnerRef) {
+      return NextResponse.json(
+        {
+          error:
+            'Il codice Partner inserito non è valido o non è più attivo. Correggilo oppure rimuovilo per procedere senza codice.',
+        },
+        { status: 400 },
+      );
+    }
+  }
+
   const priceId = getLiveEventPriceId();
   if (!priceId) {
     return NextResponse.json({ error: 'Vendita biglietti non configurata.' }, { status: 503 });
@@ -284,7 +315,9 @@ async function handle(req: Request): Promise<Response> {
   cancelUrl.searchParams.set('checkout', 'cancelled');
 
   // Riferimento Partner validato lato server PRIMA della creazione della sessione.
-  const partnerRef = await resolvePartnerReferralFromCookies().catch(() => null);
+  // Priorità: codice volontario (già validato) > referral automatico da cookie.
+  const partnerRef =
+    voluntaryPartnerRef ?? (await resolvePartnerReferralFromCookies().catch(() => null));
 
   let outcome: CheckoutOutcome;
   try {
@@ -326,9 +359,13 @@ async function handle(req: Request): Promise<Response> {
           }
           if (previous) {
             if (previous.status === 'open' && previous.url) {
-              return { kind: 'reused', url: previous.url, sessionId: previous.id };
-            }
-            if (previous.status === 'complete') {
+              // Con una scelta esplicita del cliente (codice volontario) la
+              // sessione precedente non viene riutilizzata: si crea una nuova
+              // sessione con l'attribuzione corretta (idempotencyKey diversa).
+              if (!voluntaryPartnerRef) {
+                return { kind: 'reused', url: previous.url, sessionId: previous.id };
+              }
+            } else if (previous.status === 'complete') {
               // Sessione già completata (anche con pagamento asincrono in corso o
               // confermato in ritardo): non si crea una seconda sessione pagabile.
               return { kind: 'processing' };
