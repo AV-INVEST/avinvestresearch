@@ -47,7 +47,7 @@ async function requireSalesAdmin(): Promise<{ ok: boolean; error?: string }> {
 
 export async function updateSaleProduct(
   key: SaleProductKey,
-  patch: { available?: boolean; quantity?: number | null },
+  patch: { available?: boolean; quantity?: number | null; quantityLimitEnabled?: boolean },
 ): Promise<SalesActionResult> {
   const guard = await requireSalesAdmin();
   if (!guard.ok) return { ok: false, error: guard.error };
@@ -72,6 +72,10 @@ export async function updateSaleProduct(
       ...current.products,
       [key]: {
         available: patch.available === undefined ? prev.available : Boolean(patch.available),
+        quantityLimitEnabled:
+          patch.quantityLimitEnabled === undefined
+            ? prev.quantityLimitEnabled
+            : Boolean(patch.quantityLimitEnabled),
         quantity:
           patch.quantity === undefined ? prev.quantity : clampQuantity(patch.quantity),
       },

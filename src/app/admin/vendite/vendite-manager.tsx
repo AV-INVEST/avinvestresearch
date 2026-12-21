@@ -16,6 +16,7 @@ import {
   PROMOTION_THEMES,
   SALE_PRODUCT_KEYS,
   clampQuantity,
+  isSalePurchasable,
   parseYouTubeId,
   type HeroVideoState,
   type PromotionState,
@@ -124,7 +125,10 @@ export default function VenditeManager({ initial, storageConfigured }: Props) {
     setDrafts(toDrafts(state));
   }, [state]);
 
-  const apply = (key: SaleProductKey, patch: { available?: boolean; quantity?: number | null }) => {
+  const apply = (
+    key: SaleProductKey,
+    patch: { available?: boolean; quantity?: number | null; quantityLimitEnabled?: boolean },
+  ) => {
     if (!storageConfigured || isPending) return;
     setSavingKey(key);
     setBanner(null);
@@ -265,7 +269,8 @@ export default function VenditeManager({ initial, storageConfigured }: Props) {
           const meta = PRODUCT_META[key];
           const sale = state.products[key];
           const saving = isPending && savingKey === key;
-          const closed = !sale.available || sale.quantity === 0;
+          const closed = !isSalePurchasable(sale);
+          const limited = sale.quantityLimitEnabled;
 
           return (
             <div
@@ -281,30 +286,35 @@ export default function VenditeManager({ initial, storageConfigured }: Props) {
                     {meta.note}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={sale.available}
-                  aria-label={`Disponibilità ${meta.title}`}
-                  disabled={!storageConfigured || isPending}
-                  onClick={() => apply(key, { available: !sale.available })}
-                  className={[
-                    'relative inline-flex h-6 w-11 flex-none items-center rounded-full border transition-colors disabled:opacity-50',
-                    sale.available
-                      ? 'border-av-green-deep/60 bg-av-green/30'
-                      : 'border-av-line bg-av-bg-2',
-                  ].join(' ')}
-                >
-                  <span
-                    aria-hidden="true"
+                <div className="flex flex-none flex-col items-end gap-1.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-av-muted">
+                    Vendite aperte
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={sale.available}
+                    aria-label={`Vendite aperte ${meta.title}`}
+                    disabled={!storageConfigured || isPending}
+                    onClick={() => apply(key, { available: !sale.available })}
                     className={[
-                      'inline-block h-4 w-4 transform rounded-full transition-transform',
+                      'relative inline-flex h-6 w-11 flex-none items-center rounded-full border transition-colors disabled:opacity-50',
                       sale.available
-                        ? 'translate-x-6 bg-av-green'
-                        : 'translate-x-1 bg-av-muted',
+                        ? 'border-av-green-deep/60 bg-av-green/30'
+                        : 'border-av-line bg-av-bg-2',
                     ].join(' ')}
-                  />
-                </button>
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={[
+                        'inline-block h-4 w-4 transform rounded-full transition-transform',
+                        sale.available
+                          ? 'translate-x-6 bg-av-green'
+                          : 'translate-x-1 bg-av-muted',
+                      ].join(' ')}
+                    />
+                  </button>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -326,46 +336,87 @@ export default function VenditeManager({ initial, storageConfigured }: Props) {
                 ) : null}
               </div>
 
-              <div className="mt-auto">
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-av-muted">
-                  Accessi impostati manualmente
-                </label>
-                <div className="mt-2 flex items-center gap-2">
+              <div className="mt-auto rounded-xl border border-av-line bg-av-bg-2/40 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-white">
+                      Disponibilità limitata
+                    </p>
+                    <p className="mt-1 text-[11px] leading-snug text-av-muted">
+                      {limited
+                        ? 'Quantità mostrata e applicata al sito.'
+                        : 'Nessuna scarsità mostrata e nessun blocco dalla quantità.'}
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => step(key, -1)}
-                    disabled={!storageConfigured || isPending || sale.quantity === null}
-                    aria-label={`Riduci accessi ${meta.title}`}
-                    className="grid h-9 w-9 flex-none place-items-center rounded-lg border border-av-line bg-av-bg-2/60 text-white transition-colors hover:border-av-green-deep/50 disabled:opacity-40"
-                  >
-                    <Minus className="h-4 w-4" />
-                  </button>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={MAX_SALE_QUANTITY}
-                    value={drafts[key]}
-                    placeholder="Non configurato"
-                    disabled={!storageConfigured}
-                    aria-label={`Numero di accessi ${meta.title}`}
-                    onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))}
-                    onBlur={() => commitQuantity(key)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                    }}
-                    className="h-9 w-full min-w-0 rounded-lg border border-av-line bg-av-bg-2/60 px-3 text-sm text-white placeholder:text-av-muted/70 focus:border-av-green-deep/60 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => step(key, 1)}
+                    role="switch"
+                    aria-checked={limited}
+                    aria-label={`Disponibilità limitata ${meta.title}`}
                     disabled={!storageConfigured || isPending}
-                    aria-label={`Aumenta accessi ${meta.title}`}
-                    className="grid h-9 w-9 flex-none place-items-center rounded-lg border border-av-line bg-av-bg-2/60 text-white transition-colors hover:border-av-green-deep/50 disabled:opacity-40"
+                    onClick={() => apply(key, { quantityLimitEnabled: !limited })}
+                    className={[
+                      'relative inline-flex h-6 w-11 flex-none items-center rounded-full border transition-colors disabled:opacity-50',
+                      limited
+                        ? 'border-av-green-deep/60 bg-av-green/30'
+                        : 'border-av-line bg-av-bg-2',
+                    ].join(' ')}
                   >
-                    <Plus className="h-4 w-4" />
+                    <span
+                      aria-hidden="true"
+                      className={[
+                        'inline-block h-4 w-4 transform rounded-full transition-transform',
+                        limited
+                          ? 'translate-x-6 bg-av-green'
+                          : 'translate-x-1 bg-av-muted',
+                      ].join(' ')}
+                    />
                   </button>
                 </div>
+
+                {limited ? (
+                  <div className="mt-3">
+                    <label className="text-[11px] font-semibold uppercase tracking-wider text-av-muted">
+                      Accessi impostati manualmente
+                    </label>
+                    <div className="mt-2 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => step(key, -1)}
+                        disabled={!storageConfigured || isPending || sale.quantity === null}
+                        aria-label={`Riduci accessi ${meta.title}`}
+                        className="grid h-9 w-9 flex-none place-items-center rounded-lg border border-av-line bg-av-bg-2/60 text-white transition-colors hover:border-av-green-deep/50 disabled:opacity-40"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={MAX_SALE_QUANTITY}
+                        value={drafts[key]}
+                        placeholder="Non configurato"
+                        disabled={!storageConfigured}
+                        aria-label={`Numero di accessi ${meta.title}`}
+                        onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))}
+                        onBlur={() => commitQuantity(key)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                        }}
+                        className="h-9 w-full min-w-0 rounded-lg border border-av-line bg-av-bg-2/60 px-3 text-sm text-white placeholder:text-av-muted/70 focus:border-av-green-deep/60 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => step(key, 1)}
+                        disabled={!storageConfigured || isPending}
+                        aria-label={`Aumenta accessi ${meta.title}`}
+                        className="grid h-9 w-9 flex-none place-items-center rounded-lg border border-av-line bg-av-bg-2/60 text-white transition-colors hover:border-av-green-deep/50 disabled:opacity-40"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </div>
           );
@@ -763,9 +814,11 @@ export default function VenditeManager({ initial, storageConfigured }: Props) {
         <p>
           La quantità è decisa esclusivamente dall&apos;amministratore: non viene decrementata
           dopo gli acquisti, non è sincronizzata con Stripe e non alimenta alcun magazzino.
-          Lascia il campo vuoto per non mostrare alcun numero sul sito. Con switch su OFF o
-          quantità a zero, le CTA diventano &laquo;Non disponibile&raquo; ma gli accessi di chi
-          ha già acquistato restano invariati.
+          &laquo;Vendite aperte&raquo; controlla l&apos;acquistabilità del prodotto; con
+          &laquo;Disponibilità limitata&raquo; OFF non viene mostrata alcuna scarsità e la
+          quantità non genera blocchi. Con il limite ON, lascia il campo vuoto per non mostrare
+          alcun numero, oppure imposta zero per chiudere le vendite. Le CTA diventano
+          &laquo;Non disponibile&raquo; ma gli accessi di chi ha già acquistato restano invariati.
         </p>
       </div>
     </div>

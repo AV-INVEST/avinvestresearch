@@ -4,6 +4,7 @@ import { CheckCircle2, Lock } from 'lucide-react';
 import {
   isSalePurchasable,
   saleAvailabilityLabel,
+  saleShowsQuantity,
   type SaleAvailabilityKind,
   type SaleProductState,
 } from '@/lib/sales/sales-shared';
@@ -37,17 +38,20 @@ export default function SaleAvailabilityBadge({
   tone?: Tone;
   kind?: SaleAvailabilityKind;
 }) {
-  if (isSalePurchasable(sale)) {
-    if (sale.quantity === null || sale.quantity <= 0) return null;
+  if (saleShowsQuantity(sale)) {
     return (
       <span
         className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider ${OPEN_STYLES[tone]}`}
       >
         <CheckCircle2 className="h-3.5 w-3.5" />
-        {saleAvailabilityLabel(kind, sale.quantity)}
+        {saleAvailabilityLabel(kind, sale.quantity ?? 0)}
       </span>
     );
   }
+
+  // Con il limite OFF (o senza quantità) non va mostrata alcuna scarsità:
+  // resta il solo pulsante di acquisto.
+  if (isSalePurchasable(sale)) return null;
 
   return (
     <span

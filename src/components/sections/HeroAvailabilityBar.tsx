@@ -5,8 +5,10 @@ import { useSales } from '@/lib/sales/sales-client';
 import {
   isSalePurchasable,
   saleAvailabilityLabel,
+  saleShowsQuantity,
   type SaleAvailabilityKind,
   type SaleProductKey,
+  type SaleProductState,
 } from '@/lib/sales/sales-shared';
 
 interface Entry {
@@ -35,21 +37,18 @@ interface Item extends Entry {
   closed: boolean;
 }
 
-function resolveItems(
-  products: Record<SaleProductKey, { available: boolean; quantity: number | null }>,
-): Item[] {
+function resolveItems(products: Record<SaleProductKey, SaleProductState>): Item[] {
   const items: Item[] = [];
   for (const entry of ENTRIES) {
     const sale = products[entry.key];
-    const purchasable = isSalePurchasable(sale);
-    // OFF oppure quantità a zero: vendite chiuse.
-    if (!purchasable) {
+    // Vendite OFF oppure limite ON con quantità a zero: vendite chiuse.
+    if (!isSalePurchasable(sale)) {
       items.push({ ...entry, label: 'VENDITE CHIUSE', closed: true });
       continue;
     }
-    // ON senza quantità configurata: nessuna disponibilità numerica da mostrare.
-    if (sale.quantity === null || sale.quantity <= 0) continue;
-    items.push({ ...entry, label: saleAvailabilityLabel(entry.kind, sale.quantity), closed: false });
+    // Limite OFF oppure nessuna quantità configurata: nessuna scarsità da mostrare.
+    if (!saleShowsQuantity(sale)) continue;
+    items.push({ ...entry, label: saleAvailabilityLabel(entry.kind, sale.quantity ?? 0), closed: false });
   }
   return items;
 }

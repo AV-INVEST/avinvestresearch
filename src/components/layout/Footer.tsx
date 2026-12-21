@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { Mail, Linkedin, Instagram, Cookie } from 'lucide-react';
+import { Mail, Linkedin, Instagram, Cookie, ChevronDown } from 'lucide-react';
 import { siteConfig } from '@/config/siteConfig';
 import LastUpdatedLabel from '@/components/ui/LastUpdatedLabel';
 
@@ -54,10 +54,10 @@ export default function Footer() {
   ];
 
   return (
-    <footer className="relative border-t border-av-line bg-av-bg pt-16 pb-28 sm:pb-16">
+    <footer className="relative border-t border-av-line bg-av-bg pt-10 pb-28 sm:pb-16 lg:pt-16">
       <div className="container-page">
-        <div className="grid gap-10 lg:grid-cols-12">
-          <div className="lg:col-span-5">
+        <div className="grid gap-y-8 gap-x-10 lg:grid-cols-12 lg:gap-10">
+          <div className="flex flex-col items-center text-center lg:col-span-5 lg:items-start lg:text-left">
             <Link href="/" className="inline-flex items-center gap-2" aria-label="Home">
               <span className="grid h-9 w-9 flex-none place-items-center rounded-lg border border-av-green-deep/60 bg-av-green/10 text-av-green">
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -75,10 +75,10 @@ export default function Footer() {
                 AV-INVEST <span className="text-av-green">RESEARCH</span>
               </span>
             </Link>
-            <p className="mt-5 max-w-md text-sm leading-relaxed text-av-muted">
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-av-muted lg:mt-5">
               {siteConfig.description}
             </p>
-            <div className="mt-6 flex items-center gap-3">
+            <div className="mt-4 flex items-center gap-3 lg:mt-6">
               {socials.map(({ href, label, Icon, svg }) => (
                 <a
                   key={label}
@@ -94,7 +94,7 @@ export default function Footer() {
             </div>
           </div>
 
-          <div className="lg:col-span-2">
+          <div className="hidden lg:col-span-2 lg:block">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-av-green">
               Navigazione
             </p>
@@ -112,7 +112,7 @@ export default function Footer() {
             </ul>
           </div>
 
-          <div className="lg:col-span-2">
+          <div className="hidden lg:col-span-2 lg:block">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-av-green">
               Legale
             </p>
@@ -142,7 +142,7 @@ export default function Footer() {
             </ul>
           </div>
 
-          <div className="lg:col-span-3">
+          <div className="hidden lg:col-span-3 lg:block">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-av-green">
               Contatti
             </p>
@@ -158,9 +158,82 @@ export default function Footer() {
               </li>
             </ul>
           </div>
+
+          <div className="lg:hidden">
+            <div className="space-y-2.5">
+              <details className="group overflow-hidden rounded-xl border border-av-line bg-av-surface/40">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                  <span className="text-xs font-semibold uppercase tracking-[0.18em] text-av-green">
+                    Navigazione
+                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="h-4 w-4 flex-none text-av-muted transition-transform group-open:rotate-180"
+                  />
+                </summary>
+                <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5 px-4 pb-4">
+                  {siteConfig.navigation.map((item) => (
+                    <li key={item.href}>
+                      <Link href={item.href} className="link-underline text-sm">
+                        {item.label}
+                      </Link>
+                    </li>
+                  ))}
+                  <li>
+                    <Link href="/guide" className="link-underline text-sm">Guide</Link>
+                  </li>
+                </ul>
+              </details>
+
+              <details className="group overflow-hidden rounded-xl border border-av-line bg-av-surface/40">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                  <span className="text-xs font-semibold uppercase tracking-[0.18em] text-av-green">
+                    Legale
+                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="h-4 w-4 flex-none text-av-muted transition-transform group-open:rotate-180"
+                  />
+                </summary>
+                <ul className="grid gap-2.5 px-4 pb-4">
+                  {legalLinks.map((link) => (
+                    <li key={link.href} className="break-words">
+                      <Link href={link.href} className="link-underline text-sm">
+                        {link.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== 'undefined') {
+                  window.dispatchEvent(new CustomEvent('av:open-cookie-preferences'));
+                }
+              }}
+              data-av-open-cookie-manager
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-av-line bg-av-surface/40 px-4 py-3 text-sm font-medium text-av-muted transition-colors hover:border-av-green-deep/60 hover:text-av-green"
+            >
+              <Cookie className="h-4 w-4 flex-none text-av-green" />
+              Gestisci cookie
+            </button>
+
+            <div className="mt-4 flex justify-center">
+              <a
+                href={`mailto:${siteConfig.contactEmail}`}
+                className="inline-flex items-center gap-2 text-sm text-av-muted transition-colors hover:text-white"
+              >
+                <Mail className="h-4 w-4 flex-none text-av-green" />
+                <span className="break-all">{siteConfig.contactEmail}</span>
+              </a>
+            </div>
+          </div>
         </div>
 
-        <div className="mt-14 border-t border-av-line pt-8">
+        <div className="mt-8 border-t border-av-line pt-6 lg:mt-14 lg:pt-8">
           <p className="max-w-3xl text-xs leading-relaxed text-av-muted sm:text-sm">
             {siteConfig.legal.disclaimer}
           </p>

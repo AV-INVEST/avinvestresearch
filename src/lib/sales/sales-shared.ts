@@ -14,11 +14,18 @@ export type SaleProductKey =
   | 'complete-academy';
 
 export interface SaleProductState {
-  /** Switch Disponibile / Non disponibile. */
+  /** Switch vendite aperte / chiuse. */
   available: boolean;
+  /**
+   * Switch «Disponibilità limitata»: quando OFF non viene mostrata alcuna
+   * scarsità e la quantità non genera alcun blocco. Retrocompatibilità:
+   * se assente vale `quantity !== null` (limite attivo solo se configurata).
+   */
+  quantityLimitEnabled: boolean;
   /**
    * Numero di accessi impostato manualmente dall'amministratore.
    * null = non configurato: il sito mostra il pulsante senza alcun numero.
+   * Il valore viene conservato anche con lo switch del limite su OFF.
    */
   quantity: number | null;
 }
@@ -113,10 +120,10 @@ export const PROMOTION_MAX = {
 export function buildDefaultSalesState(): SalesState {
   return {
     products: {
-      'market-lens': { available: true, quantity: null },
-      foundations: { available: true, quantity: null },
-      'trading-lab': { available: true, quantity: null },
-      'complete-academy': { available: true, quantity: null },
+      'market-lens': { available: true, quantityLimitEnabled: true, quantity: null },
+      foundations: { available: true, quantityLimitEnabled: true, quantity: null },
+      'trading-lab': { available: true, quantityLimitEnabled: true, quantity: null },
+      'complete-academy': { available: true, quantityLimitEnabled: true, quantity: null },
     },
     callsAvailable: true,
     promotion: buildDefaultPromotion(),
@@ -263,10 +270,16 @@ export function normalizeSalesState(raw: unknown): SalesState {
     for (const key of SALE_PRODUCT_KEYS) {
       const entry = (products as Record<string, unknown>)[key];
       if (entry && typeof entry === 'object') {
-        const e = entry as { available?: unknown; quantity?: unknown };
+        const e = entry as { available?: unknown; quantity?: unknown; quantityLimitEnabled?: unknown };
+        const quantity = clampQuantity(e.quantity);
         base.products[key] = {
           available: e.available === undefined ? true : Boolean(e.available),
-          quantity: clampQuantity(e.quantity),
+          // Retrocompatibilità: campo assente = limite attivo se la quantità è configurata.
+          quantityLimitEnabled:
+            e.quantityLimitEnabled === undefined
+              ? quantity !== null
+              : Boolean(e.quantityLimitEnabled),
+          quantity,
         };
       }
     }
@@ -289,12 +302,28 @@ export function normalizeSalesState(raw: unknown): SalesState {
 }
 
 /**
- * Un prodotto è acquistabile quando lo switch è ON e la quantità
- * non è zero. Con quantità non configurata (null) resta acquistabile
- * e il numero non viene mostrato.
+ * Un prodotto è acquistabile quando lo switch è ON e, con il limite attivo,
+ * la quantità non è zero. Con il limite OFF il prodotto resta acquistabile
+ * anche a quantità zero; con quantità non configurata (null) resta acquistabile.
  */
 export function isSalePurchasable(product: SaleProductState): boolean {
-  return product.available && (product.quantity === null || product.quantity > 0);
+  if (!product.available) return false;
+  if (!product.quantityLimitEnabled) return true;
+  return product.quantity === null || product.quantity > 0;
+}
+
+/**
+ * La scarsità (numero di accessi, ultimi posti/download) è visibile solo con
+ * vendite aperte, limite attivo e quantità positiva configurata. Con il limite
+ * OFF non va mostrata alcuna indicazione numerica.
+ */
+export function saleShowsQuantity(product: SaleProductState): boolean {
+  return (
+    product.available &&
+    product.quantityLimitEnabled &&
+    product.quantity !== null &&
+    product.quantity > 0
+  );
 }
 
 /**
