@@ -12,15 +12,19 @@ import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 import { normalizeEmail } from '@/lib/stripe/normalize';
 import { isKnownProductSlug } from '@/lib/stripe/pricing';
 import { LIVE_EVENT_METADATA_KEY } from '@/lib/stripe/live-event-sync';
+import { getStripeClient, isStripeConfigured } from '@/lib/stripe/client';
+import { isInvoiceEffectivelyPaid } from '@/lib/partner/economics';
 import {
   attributeSale,
   partnerRefFromMetadata,
   applyAttributionReversal,
   restoreAttributionReversal,
   enqueuePartnerJob,
+  isRetryableAttributionReason,
   type AttributeSaleInput,
   type SerializableAttributeSaleInput,
   type SerializableReversalInput,
+  type ReversalOutcome,
 } from '@/lib/partner/attribution';
 
 /**
@@ -62,10 +66,13 @@ function serializeAttribution(input: AttributeSaleInput): SerializableAttributeS
   };
 }
 
-/** Esegue l'attribuzione; in caso di errore accoda un lavoro riproducibile. */
+/** Esegue l'attribuzione; in caso di esito/errore recuperabile accoda un lavoro. */
 async function runAttribution(input: AttributeSaleInput): Promise<void> {
   try {
-    await attributeSale(input);
+    const outcome = await attributeSale(input);
+    if (!outcome.created && isRetryableAttributionReason(outcome.reason)) {
+      await enqueuePartnerJob('ATTRIBUTION', serializeAttribution(input));
+    }
   } catch (err) {
     console.error('[partner:hooks] attribuzione non riuscita, accodo job', input.saleRawId, safeMsg(err));
     await enqueuePartnerJob('ATTRIBUTION', serializeAttribution(input));
@@ -73,23 +80,24 @@ async function runAttribution(input: AttributeSaleInput): Promise<void> {
 }
 
 /**
- * Applica una rettifica. Se la vendita non è ancora attribuita (webhook fuori
- * ordine) o il database non è disponibile, accoda un lavoro riproducibile: la
- * rettifica verrà applicata quando l'attribuzione esisterà.
+ * Applica una rettifica (`REVERSAL`) o un ripristino (`RESTORE`). Se la vendita
+ * non è ancora attribuita (webhook fuori ordine), il database non è disponibile
+ * o l'elaborazione solleva un errore, accoda un lavoro riproducibile: l'effetto
+ * verrà applicato quando possibile, senza perdere la rettifica/il ripristino.
  */
 async function runReversal(
+  kind: 'REVERSAL' | 'RESTORE',
   input: SerializableReversalInput,
-  apply: () => Promise<string>,
-  restore = false,
+  apply: () => Promise<ReversalOutcome>,
 ): Promise<void> {
   try {
     const outcome = await apply();
-    if (!restore && (outcome === 'attribution-missing' || outcome === 'db-unavailable')) {
-      await enqueuePartnerJob('REVERSAL', input);
+    if (outcome === 'attribution-missing' || outcome === 'db-unavailable') {
+      await enqueuePartnerJob(kind, input);
     }
   } catch (err) {
-    console.error('[partner:hooks] rettifica non riuscita, accodo job', safeMsg(err));
-    if (!restore) await enqueuePartnerJob('REVERSAL', input);
+    console.error('[partner:hooks] rettifica/ripristino non riuscito, accodo job', safeMsg(err));
+    await enqueuePartnerJob(kind, input);
   }
 }
 
@@ -106,15 +114,42 @@ export async function partnerAttributePurchase(session: Stripe.Checkout.Session)
   const productSlug = session.metadata?.product_slug;
   if (!isKnownProductSlug(productSlug)) return;
 
-  const purchase = await prisma.purchase
-    .findUnique({
+  let purchase: {
+    id: string;
+    amountTotal: number;
+    currency: string;
+    userEmail: string | null;
+    paymentIntentId: string | null;
+    status: string;
+  } | null = null;
+  try {
+    purchase = await prisma.purchase.findUnique({
       where: { checkoutSessionId: session.id },
       select: { id: true, amountTotal: true, currency: true, userEmail: true, paymentIntentId: true, status: true },
-    })
-    .catch((err) => {
-      console.error('[partner:hooks] lettura purchase non riuscita', safeMsg(err));
-      return null;
     });
+  } catch (err) {
+    // Errore di lettura transitorio: accoda il recupero con i dati della
+    // sessione (l'identificativo della riga Purchase verrà risolto al retry).
+    console.error('[partner:hooks] lettura purchase non riuscita, accodo job', safeMsg(err));
+    await enqueuePartnerJob(
+      'ATTRIBUTION',
+      serializeAttribution({
+        sourceType: 'PURCHASE',
+        saleRawId: '',
+        partnerId: ref.partnerId,
+        productSlug: productSlug as string,
+        buyerEmail: normalizeEmail(session.customer_email),
+        amountPaidCents: session.amount_total ?? 0,
+        taxCents: sessionTaxCents(session),
+        currency: String(session.currency || 'EUR').toUpperCase(),
+        referredAt: ref.referredAt,
+        stripeCheckoutSessionId: session.id,
+        stripePaymentIntentId:
+          typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? null,
+      }),
+    );
+    return;
+  }
   if (!purchase || purchase.status !== 'succeeded') return;
 
   await runAttribution({
@@ -151,8 +186,27 @@ export async function partnerAttributeLiveEvent(session: Stripe.Checkout.Session
       where: { checkoutSessionId: session.id },
       select: { id: true, amountTotal: true, currency: true, userEmail: true, paymentIntentId: true, status: true },
     })
-    .catch((err) => {
-      console.error('[partner:hooks] lettura liveEventTicket non riuscita', safeMsg(err));
+    .catch(async (err) => {
+      // Errore di lettura transitorio: accoda il recupero (l'id di vendita del
+      // biglietto evento è l'id della sessione, risolto/verificato al retry).
+      console.error('[partner:hooks] lettura liveEventTicket non riuscita, accodo job', safeMsg(err));
+      await enqueuePartnerJob(
+        'ATTRIBUTION',
+        serializeAttribution({
+          sourceType: 'LIVE_EVENT_TICKET',
+          saleRawId: '',
+          partnerId: ref.partnerId,
+          productSlug: 'live-event',
+          buyerEmail: normalizeEmail(session.customer_email),
+          amountPaidCents: session.amount_total ?? 0,
+          taxCents: sessionTaxCents(session),
+          currency: String(session.currency || 'EUR').toUpperCase(),
+          referredAt: ref.referredAt,
+          stripeCheckoutSessionId: session.id,
+          stripePaymentIntentId:
+            typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? null,
+        }),
+      );
       return null;
     });
   if (!ticket || ticket.status !== 'succeeded') return;
@@ -201,9 +255,58 @@ export async function partnerAttributeSubscriptionFirstPayment(
       return null;
     });
   const userEmail = subscription?.userEmail ?? normalizeEmail(session.customer_email);
-  const amountPaid = session.amount_total ?? 0;
-  const paymentIntentId =
+
+  let amountPaid = session.amount_total ?? 0;
+  let taxCents = sessionTaxCents(session);
+  let paymentIntentId =
     typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? null;
+  const invoiceId = typeof session.invoice === 'string' ? session.invoice : session.invoice?.id ?? null;
+
+  // Il PRIMO pagamento è riconosciuto SOLO se la fattura risulta effettivamente
+  // pagata; importo e PaymentIntent provengono dalla fattura (dato verificabile).
+  if (isStripeConfigured() && invoiceId) {
+    try {
+      const invoice = await getStripeClient().invoices.retrieve(invoiceId, { expand: ['payments'] });
+      if (!isInvoiceEffectivelyPaid(invoice.status, null, invoice.amount_paid)) {
+        console.warn('[partner:hooks] fattura abbonamento non pagata: nessun accredito', invoiceId);
+        return;
+      }
+      amountPaid = invoice.amount_paid;
+      // IVA aggregata dei line item (dato verificabile della fattura).
+      const taxAmounts = invoice.total_taxes;
+      if (Array.isArray(taxAmounts)) {
+        const taxSum = taxAmounts.reduce((sum, t) => sum + (Number.isInteger(t.amount) ? t.amount : 0), 0);
+        if (taxSum > 0) taxCents = taxSum;
+      }
+      // PaymentIntent effettivamente collegato al pagamento della fattura.
+      const invoicePayment = invoice.payments?.data?.find((p) => p.is_default) ?? invoice.payments?.data?.[0];
+      const invoicePi = invoicePayment?.payment?.payment_intent;
+      paymentIntentId = typeof invoicePi === 'string' ? invoicePi : invoicePi?.id ?? paymentIntentId;
+    } catch (err) {
+      // Verifica non disponibile: accoda il recupero riproducibile (i dati della
+      // sessione restano verificati; la fattura sarà ricontrollata al retry).
+      console.error('[partner:hooks] verifica fattura abbonamento non riuscita, accodo job', safeMsg(err));
+      await enqueuePartnerJob(
+        'ATTRIBUTION',
+        serializeAttribution({
+          sourceType: 'SUBSCRIPTION_FIRST_PAYMENT',
+          saleRawId: subscriptionId,
+          partnerId: ref.partnerId,
+          productSlug: productSlug as string,
+          buyerEmail: userEmail,
+          amountPaidCents: amountPaid,
+          taxCents,
+          currency: String(session.currency || 'EUR').toUpperCase(),
+          referredAt: ref.referredAt,
+          stripeCheckoutSessionId: session.id,
+          stripePaymentIntentId: paymentIntentId,
+          stripeSubscriptionId: subscriptionId,
+          stripeInvoiceId: invoiceId,
+        }),
+      );
+      return;
+    }
+  }
 
   await runAttribution({
     sourceType: 'SUBSCRIPTION_FIRST_PAYMENT',
@@ -212,13 +315,13 @@ export async function partnerAttributeSubscriptionFirstPayment(
     productSlug: productSlug as string,
     buyerEmail: userEmail,
     amountPaidCents: amountPaid,
-    taxCents: sessionTaxCents(session),
+    taxCents,
     currency: String(session.currency || 'EUR').toUpperCase(),
     referredAt: ref.referredAt,
     stripeCheckoutSessionId: session.id,
     stripePaymentIntentId: paymentIntentId,
     stripeSubscriptionId: subscriptionId,
-    stripeInvoiceId: typeof session.invoice === 'string' ? session.invoice : session.invoice?.id ?? null,
+    stripeInvoiceId: invoiceId,
   });
 }
 
@@ -239,12 +342,12 @@ export async function partnerHandleChargeRefund(charge: Stripe.Charge): Promise<
   const payload: SerializableReversalInput = {
     paymentIntentId: paymentIntent,
     subscriptionId: null,
-    targetReversedCents: amountRefunded,
+    grossReversedCents: amountRefunded,
     // Discriminatore univoco per livello di rimborso cumulativo (monotono).
     discriminator: `charge:${charge.id}:${amountRefunded}`,
     reason: 'Rimborso su vendita attribuita',
   };
-  await runReversal(payload, () => applyAttributionReversal(payload));
+  await runReversal('REVERSAL', payload, () => applyAttributionReversal(payload));
 }
 
 /** Contestazione aperta: rettifica l'intero importo contestato. */
@@ -261,11 +364,11 @@ export async function partnerHandleDisputeCreated(dispute: Stripe.Dispute): Prom
   const payload: SerializableReversalInput = {
     paymentIntentId: paymentIntent,
     subscriptionId: null,
-    targetReversedCents: amount,
+    grossReversedCents: amount,
     discriminator: `dispute:${dispute.id}`,
     reason: 'Contestazione aperta',
   };
-  await runReversal(payload, () => applyAttributionReversal(payload));
+  await runReversal('REVERSAL', payload, () => applyAttributionReversal(payload));
 }
 
 /** Contestazione chiusa: se vinta, ripristina la commissione. */
@@ -282,14 +385,16 @@ export async function partnerHandleDisputeClosed(dispute: Stripe.Dispute): Promi
   const payload: SerializableReversalInput = {
     paymentIntentId: paymentIntent,
     subscriptionId: null,
-    targetReversedCents: 0,
+    grossReversedCents: 0,
     discriminator: `dispute:${dispute.id}`,
     reason: 'Contestazione risolta a favore',
   };
-  await runReversal(
-    payload,
-    () => restoreAttributionReversal({ paymentIntentId: paymentIntent, discriminator: `dispute:${dispute.id}`, reason: payload.reason }),
-    true,
+  await runReversal('RESTORE', payload, () =>
+    restoreAttributionReversal({
+      paymentIntentId: paymentIntent,
+      discriminator: `dispute:${dispute.id}`,
+      reason: payload.reason,
+    }),
   );
 }
 

@@ -19,6 +19,12 @@ import {
   isSelfPurchase,
   isEligibleOneTimeProduct,
   isEligibleSubscriptionProduct,
+  netValidVolumeCents,
+  netReversalBaseCents,
+  reconcilePayoutAmountCents,
+  isInvoiceEffectivelyPaid,
+  payoutReconcileKey,
+  PARTNER_LOCK_NAMESPACE,
 } from '@/lib/partner/economics';
 import {
   PARTNER_COMMISSION_PERCENT,
@@ -200,6 +206,60 @@ function run() {
     eq('SOSPESO non apre anche con rilascio', isPartnerSignupEnabled('SOSPESO', true), false);
     eq('ATTIVO senza rilascio resta chiuso', isPartnerSignupEnabled('ATTIVO', false), false);
     eq('ATTIVO con rilascio apre', isPartnerSignupEnabled('ATTIVO', true), true);
+  }
+
+  console.log('\n=== O. Regressioni FASE 4: base netta, rettifiche, payout, fattura ===');
+  {
+    // Punto 1: volume valido e punti SOLO dalla base netta (mai dal lordo).
+    eq('volume netto senza rettifiche', netValidVolumeCents(12500, 0), 12500);
+    eq('volume netto con rettifica', netValidVolumeCents(12500, 2500), 10000);
+    eq('rettifica > base -> volume 0 (mai negativo)', netValidVolumeCents(10000, 12000), 0);
+    eq('rettifica = base -> volume 0', netValidVolumeCents(10000, 10000), 0);
+    eq('input base negativo -> 0', netValidVolumeCents(-500, 0), 0);
+    eq('base non intera troncata', netValidVolumeCents(12500.9, 0), 12500);
+    eq('NaN -> 0', netValidVolumeCents(Number.NaN, 0), 0);
+    eq('volume netto -> 12 punti', netPointsFromVolumeCents(netValidVolumeCents(12500, 500)), 12);
+
+    // Punto 2: normalizzazione rettifica lordo -> base netta (proporzione).
+    eq('rettifica intera (lordo = vendita) -> base piena', netReversalBaseCents(12200, 12200, 10000), 10000);
+    eq('lordo oltre la vendita -> base piena (cap)', netReversalBaseCents(99999, 12200, 10000), 10000);
+    eq('rimborso parziale 50% -> metà base', netReversalBaseCents(6100, 12200, 10000), 5000);
+    eq('rimborso minimo 1 cent -> 1 cent di base', netReversalBaseCents(1, 12200, 10000), 1);
+    eq('proporzione half-up intero', netReversalBaseCents(1, 3, 10), 3);
+    eq('base 0 -> 0', netReversalBaseCents(6100, 12200, 0), 0);
+    eq('lordo 0 -> 0', netReversalBaseCents(0, 12200, 10000), 0);
+    eq('lordo negativo -> 0', netReversalBaseCents(-100, 12200, 10000), 0);
+    eq('vendita non intera -> fallback min(lordo, base)', netReversalBaseCents(6000, 0, 10000), 6000);
+    eq('fallback limitato alla base', netReversalBaseCents(99999, 0, 10000), 10000);
+
+    // Punto 3: riconciliazione importo payout con saldo (debito da rettifiche).
+    eq('saldo disponibile intatto -> importo pieno', reconcilePayoutAmountCents(10000, 0), 10000);
+    eq('debito parziale -> importo ridotto', reconcilePayoutAmountCents(10000, -3000), 7000);
+    eq('debito = riserva -> 0', reconcilePayoutAmountCents(10000, -10000), 0);
+    eq('debito oltre riserva -> 0 (clamp)', reconcilePayoutAmountCents(10000, -20000), 0);
+    eq('saldo positivo non aumenta l\u2019importo (clamp a riserva)', reconcilePayoutAmountCents(10000, 5000), 10000);
+    eq('riserva 0 -> 0', reconcilePayoutAmountCents(0, -3000), 0);
+    eq('riserva negativa -> 0', reconcilePayoutAmountCents(-100, 0), 0);
+    eq('available non intero -> trattato come 0', reconcilePayoutAmountCents(10000, 1.5), 10000);
+
+    // Punto 3: chiavi di riconciliazione (idempotenza, stati distinti).
+    eq('chiave riconciliazione pending', payoutReconcileKey('pay1', 'verify-pending'), 'reconcile:pay1:verify-pending');
+    eq('chiave riconciliazione available', payoutReconcileKey('pay1', 'verify-available'), 'reconcile:pay1:verify-available');
+    check(
+      'stati diversi -> chiavi diverse',
+      payoutReconcileKey('pay1', 'verify-pending') !== payoutReconcileKey('pay1', 'verify-available'),
+    );
+
+    // Punto 4: namespace lock per-partner condiviso.
+    eq('namespace lock partner', PARTNER_LOCK_NAMESPACE, 'partner_ledger');
+
+    // Punto 6: primo pagamento abbonamento solo con fattura effettivamente pagata.
+    check('fattura pagata (status paid) con importo', isInvoiceEffectivelyPaid('paid', true, 1000));
+    check('fattura paid=true anche senza status', isInvoiceEffectivelyPaid(null, true, 1000));
+    check('fattura status!=paid -> non pagata', !isInvoiceEffectivelyPaid('open', false, 1000));
+    check('fattura pagata ma importo 0 -> non valida', !isInvoiceEffectivelyPaid('paid', true, 0));
+    check('fattura pagata ma importo negativo -> non valida', !isInvoiceEffectivelyPaid('paid', true, -5));
+    check('fattura non pagata -> non valida', !isInvoiceEffectivelyPaid(null, false, 1000));
   }
 }
 

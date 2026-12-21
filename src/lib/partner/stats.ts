@@ -4,6 +4,7 @@
  * pannello admin per garantire che i valori provengano dalla stessa fonte.
  */
 import { prisma } from '@/lib/db/prisma';
+import { netValidVolumeCents } from '@/lib/partner/economics';
 import {
   partnerPointsFromVolumeCents,
   type PartnerCommissionHistoryItem,
@@ -41,7 +42,7 @@ export async function loadPartnerStatsBundle(partnerId: string): Promise<Partner
     await Promise.all([
       prisma.partnerAttribution.aggregate({
         where: { partnerId },
-        _sum: { saleAmountCents: true, reversedCents: true },
+        _sum: { baseCents: true, reversedCents: true },
       }),
       prisma.partnerAttribution.count({ where: { partnerId, status: 'VALID' } }),
       prisma.partnerCommissionEntry.groupBy({
@@ -72,10 +73,11 @@ export async function loadPartnerStatsBundle(partnerId: string): Promise<Partner
     return found?._sum.amountCents ?? 0;
   };
 
-  // Volume netto = importo originario meno le rettifiche (rimborsi/contestazioni).
-  const grossCents = salesAgg._sum.saleAmountCents ?? 0;
+  // Volume netto = base commissionabile netta meno le rettifiche (rimborsi/
+  // contestazioni). Punti e volume derivano dalla base NETTA, non dal lordo.
+  const baseCents = salesAgg._sum.baseCents ?? 0;
   const reversedCents = salesAgg._sum.reversedCents ?? 0;
-  const volumeCents = Math.max(grossCents - reversedCents, 0);
+  const volumeCents = netValidVolumeCents(baseCents, reversedCents);
   const stats: PartnerDashboardStats = {
     validSalesCount: validCount ?? 0,
     validSalesVolumeCents: volumeCents,

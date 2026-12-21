@@ -87,6 +87,85 @@ export function netPointsFromVolumeCents(netVolumeCents: number): number {
 }
 
 /**
+ * Volume valido netto (centesimi) = somma delle basi commissionabili nette meno
+ * la somma delle quote di base già rettificate (rimborsi/contestazioni). Punti e
+ * volume derivano SEMPRE dalla base netta, mai dal lordo: coerenti con le
+ * commissioni. Nessun importo produce un volume negativo.
+ */
+export function netValidVolumeCents(baseSumCents: number, reversedSumCents: number): number {
+  const base = Number.isFinite(baseSumCents) && baseSumCents > 0 ? Math.trunc(baseSumCents) : 0;
+  const reversed = Number.isFinite(reversedSumCents) && reversedSumCents > 0 ? Math.trunc(reversedSumCents) : 0;
+  const net = base - reversed;
+  return net > 0 ? net : 0;
+}
+
+/**
+ * Normalizza una rettifica Stripe dal LORDO (importo rimborsato/contestato, IVA
+ * inclusa) alla base commissionabile NETTA verificabile, tramite proporzione sui
+ * valori registrati della vendita (`baseCents` / `saleAmountCents`). Arrotonda
+ * half-up con aritmetica intera e limita il risultato a [0, baseCents]. Un lordo
+ * >= importo vendita rettifica l'intera base. Se i dati non consentono la
+ * proporzione, ricade sull'intero lordo limitato alla base.
+ */
+export function netReversalBaseCents(
+  grossReversedCents: number,
+  saleAmountCents: number,
+  baseCents: number,
+): number {
+  if (!Number.isInteger(baseCents) || baseCents <= 0) return 0;
+  if (!Number.isInteger(grossReversedCents) || grossReversedCents <= 0) return 0;
+  if (!Number.isInteger(saleAmountCents) || saleAmountCents <= 0) {
+    return Math.min(grossReversedCents, baseCents);
+  }
+  if (grossReversedCents >= saleAmountCents) return baseCents;
+  // half-up intero: floor((2*g*b + sale) / (2*sale))
+  const net = Math.floor((2 * grossReversedCents * baseCents + saleAmountCents) / (2 * saleAmountCents));
+  if (net <= 0) return 0;
+  return net > baseCents ? baseCents : net;
+}
+
+/**
+ * Riconcilia l'importo liquidabile di una richiesta di payout con il saldo
+ * corrente, al netto del debito generato da rettifiche. `reservedCents` è
+ * l'importo riservato; `currentAvailableCents` è il saldo AVAILABLE dopo la
+ * riserva (negativo = debito da compensare). L'importo riconciliato non può
+ * superare quello riservato né scendere sotto zero.
+ */
+export function reconcilePayoutAmountCents(reservedCents: number, currentAvailableCents: number): number {
+  const reserved = Number.isInteger(reservedCents) && reservedCents > 0 ? reservedCents : 0;
+  if (reserved <= 0) return 0;
+  const available = Number.isInteger(currentAvailableCents) ? currentAvailableCents : 0;
+  const net = reserved + available;
+  if (net <= 0) return 0;
+  return net > reserved ? reserved : net;
+}
+
+/**
+ * Verifica che una fattura sia effettivamente pagata e con importo incassato
+ * positivo: usata per riconoscere il PRIMO pagamento di un abbonamento.
+ */
+export function isInvoiceEffectivelyPaid(
+  status: string | null | undefined,
+  paid: boolean | null | undefined,
+  amountPaidCents: number,
+): boolean {
+  const isPaid = paid === true || status === 'paid';
+  return isPaid && Number.isInteger(amountPaidCents) && amountPaidCents > 0;
+}
+
+/**
+ * Namespace del lock consultivo per-partner: condiviso da attribuzioni,
+ * rettifiche, riserve, liquidazioni e modifiche rilevanti del profilo, così da
+ * serializzare tutte le operazioni economiche dello stesso partner.
+ */
+export const PARTNER_LOCK_NAMESPACE = 'partner_ledger';
+
+/** Chiave di idempotenza per una voce di riconciliazione payout (importo ridotto). */
+export function payoutReconcileKey(payoutId: string, state: string): string {
+  return `reconcile:${payoutId}:${state.toLowerCase()}`;
+}
+
+/**
  * Identificativo univoco della vendita con namespace del tipo di origine:
  * evita qualsiasi ambiguità tra Purchase, biglietti evento e abbonamenti.
  */

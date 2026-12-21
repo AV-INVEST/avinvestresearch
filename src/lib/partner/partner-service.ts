@@ -28,7 +28,7 @@ import {
   normalizeVatNumber,
 } from '@/lib/partner/validation';
 import { EMPTY_PARTNER_STATS, loadPartnerStatsBundle } from '@/lib/partner/stats';
-import { loadPartnerBalances, reservePayoutLedger } from '@/lib/partner/attribution';
+import { loadPartnerBalances, reservePayoutLedger, lockPartnerTx, findBannedIdentifierTx } from '@/lib/partner/attribution';
 
 async function currentUserEmail(): Promise<string | null> {
   const session = await auth().catch(() => null);
@@ -237,7 +237,7 @@ export async function requestPartnerPayout(input: {
     }
 
     const result = await prisma.$transaction(async (tx): Promise<PartnerActionResult> => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${'partner_payout'}), hashtext(${profile.id}))::text AS lock_acquired`;
+      await lockPartnerTx(tx, profile.id);
 
       // Rilettura dello stato DENTRO la transazione, dopo il lock: evita che
       // modifiche concorrenti (banca, sospensione) siano ignorate.
@@ -532,7 +532,20 @@ export async function updateMyPartnerDetails(
         normalizeOptionalText(input.accountHolderName) !== profile.accountHolderName);
 
     const now = new Date();
-    await prisma.$transaction(async (tx) => {
+    const blocked = await prisma.$transaction(async (tx): Promise<boolean> => {
+      await lockPartnerTx(tx, profile.id);
+
+      // Anti-elusione: la modifica degli identificativi fiscali non deve
+      // consentire di assumere l'identità di un profilo escluso (BANNATO).
+      if (fiscalChanged) {
+        const bannedMatch = await findBannedIdentifierTx(tx, {
+          selfId: profile.id,
+          fiscalCodeNormalized: nextFiscalCode ?? null,
+          vatNumberNormalized: nextVatNumber ?? null,
+        });
+        if (bannedMatch) return true;
+      }
+
       await tx.partnerProfile.update({
         where: { id: profile.id },
         data: {
@@ -581,7 +594,16 @@ export async function updateMyPartnerDetails(
           data: { verificationRequired: true },
         });
       }
+      return false;
     });
+
+    if (blocked) {
+      return {
+        ok: false,
+        error:
+          'Non è possibile procedere: gli identificativi fiscali indicati risultano associati a un profilo escluso dal programma.',
+      };
+    }
 
     revalidatePath('/area-membri/partner');
     return { ok: true, message: 'Dati aggiornati.' };

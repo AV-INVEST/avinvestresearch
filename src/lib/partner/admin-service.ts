@@ -7,7 +7,8 @@ import { normalizeEmail } from '@/lib/stripe/normalize';
 import { requireAdmin } from '@/lib/admin/course-admin';
 import { generatePartnerCodeCandidate } from '@/lib/partner/code';
 import { loadPartnerStatsBundle } from '@/lib/partner/stats';
-import { processPartnerJobs, releasePayoutLedger, settlePayoutLedger } from '@/lib/partner/attribution';
+import { processPartnerJobs, releasePayoutLedger, settlePayoutLedger, loadPartnerBalances, reconcilePayoutLedger, lockPartnerTx, findBannedIdentifierTx } from '@/lib/partner/attribution';
+import { reconcilePayoutAmountCents } from '@/lib/partner/economics';
 import {
   PARTNER_ADMIN_DECISION_ACTIONS,
   PARTNER_ADMIN_PAYOUT_ACTIONS,
@@ -25,7 +26,7 @@ import {
   type PartnerAdminPayoutRow,
   type PartnerStatus,
 } from '@/lib/partner/program-shared';
-import type { Prisma, PartnerDecisionAction } from '@prisma/client';
+import type { PartnerDecisionAction } from '@prisma/client';
 
 const EMPTY_COUNTERS: PartnerAdminCounters = {
   PENDING: 0,
@@ -261,7 +262,7 @@ export async function adminDecidePartner(input: {
   // codice Partner.
   try {
     const result = await prisma.$transaction(async (tx): Promise<PartnerActionResult> => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${'partner_admin'}), hashtext(${partnerId}))::text AS lock_acquired`;
+      await lockPartnerTx(tx, partnerId);
 
       const profile = await tx.partnerProfile.findUnique({
         where: { id: partnerId },
@@ -279,6 +280,20 @@ export async function adminDecidePartner(input: {
       if (action === 'RECHECK_IDENTITY') {
         if (profile.status === 'BANNATO' || profile.status === 'RIFIUTATO') {
           return { ok: false, error: 'Transizione non consentita dallo stato attuale.' };
+        }
+        // Anti-elusione: la ri-verifica non deve avallare identificativi fiscali
+        // già associati a un profilo escluso dal programma.
+        const bannedMatch = await findBannedIdentifierTx(tx, {
+          selfId: partnerId,
+          fiscalCodeNormalized: profile.fiscalCodeNormalized,
+          vatNumberNormalized: profile.vatNumberNormalized,
+        });
+        if (bannedMatch) {
+          return {
+            ok: false,
+            error:
+              'Impossibile procedere: gli identificativi fiscali risultano associati a un profilo escluso dal programma.',
+          };
         }
         await tx.partnerProfile.update({
           where: { id: partnerId },
@@ -384,25 +399,6 @@ export async function adminDecidePartner(input: {
       error: safePartnerErrorMessage(err, 'Errore durante l\u2019azione amministrativa.'),
     };
   }
-}
-
-/**
- * Ricerca (dentro la transazione) un profilo BANNATO che condivida gli
- * identificativi fiscali indicati, escludendo il profilo stesso. Usato per
- * impedire l'elusione del ban tramite un nuovo profilo con la stessa identità.
- */
-async function findBannedIdentifierTx(
-  tx: Prisma.TransactionClient,
-  input: { selfId: string; fiscalCodeNormalized: string | null; vatNumberNormalized: string | null },
-): Promise<{ id: string } | null> {
-  const clauses: Prisma.PartnerProfileWhereInput[] = [];
-  if (input.fiscalCodeNormalized) clauses.push({ fiscalCodeNormalized: input.fiscalCodeNormalized });
-  if (input.vatNumberNormalized) clauses.push({ vatNumberNormalized: input.vatNumberNormalized });
-  if (clauses.length === 0) return null;
-  return tx.partnerProfile.findFirst({
-    where: { status: 'BANNATO', id: { not: input.selfId }, OR: clauses },
-    select: { id: true },
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -557,7 +553,7 @@ export async function adminActOnPayout(input: {
     if (!pre) return { ok: false, error: 'Richiesta di liquidazione non trovata.' };
 
     const result = await prisma.$transaction(async (tx): Promise<PartnerActionResult> => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${'partner_payout'}), hashtext(${pre.partnerId}))::text AS lock_acquired`;
+      await lockPartnerTx(tx, pre.partnerId);
 
       const payout = await tx.partnerPayout.findUnique({
         where: { id: payoutId },
@@ -587,6 +583,34 @@ export async function adminActOnPayout(input: {
       if (action === 'VERIFY') {
         if (payout.status !== 'PROCESSING') {
           return { ok: false, error: 'Prendere in carico la richiesta prima della verifica bancaria.' };
+        }
+        // La verifica NON si limita ad azzerare il blocco: riconcilia l'importo
+        // con il saldo corrente. Se rettifiche sopraggiunte hanno ridotto il
+        // saldo, la quota eccedente torna disponibile e l'importo liquidabile
+        // viene ridotto di conseguenza (nessun pagamento oltre il dovuto).
+        const balances = await loadPartnerBalances(payout.partnerId, tx);
+        const reconciled = reconcilePayoutAmountCents(payout.amountCents, balances.availableCents);
+        if (reconciled < payout.amountCents) {
+          const excess = payout.amountCents - reconciled;
+          await reconcilePayoutLedger(tx, {
+            partnerId: payout.partnerId,
+            payoutId: payout.id,
+            amountCents: excess,
+            currency: payout.currency,
+          });
+          await tx.partnerPayout.update({
+            where: { id: payoutId },
+            data: {
+              amountCents: reconciled,
+              bankVerifiedAt: now,
+              bankVerifiedBy: adminEmail,
+              verificationRequired: false,
+            },
+          });
+          return {
+            ok: true,
+            message: `Verifica registrata: importo liquidabile ridotto a ${(reconciled / 100).toFixed(2)} € per rettifiche sopraggiunte.`,
+          };
         }
         await tx.partnerPayout.update({
           where: { id: payoutId },

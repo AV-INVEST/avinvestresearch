@@ -17,13 +17,16 @@ import { isPartnerSignupOpen } from '@/lib/partner/program';
 import {
   PARTNER_COMMISSION_RATE_BPS,
   PARTNER_REFERRAL_WINDOW_MS,
+  PARTNER_LOCK_NAMESPACE,
   buildSaleId,
   accrualKey,
   reversalKey,
   payoutEntryKey,
+  payoutReconcileKey,
   commissionForBaseCents,
   commissionableBaseCents,
   applyRateBps,
+  netReversalBaseCents,
   isEligibleOneTimeProduct,
   isEligibleSubscriptionProduct,
   isSelfPurchase,
@@ -35,7 +38,37 @@ import { PARTNER_REFERRAL_COOKIE_KEY } from '@/lib/partner/program-shared';
 import { verifyReferralValue } from '@/lib/partner/referral-cookie';
 
 const PARTNER_ATTRIBUTION_LOCK_NAMESPACE = 'partner_attribution';
-const PARTNER_LEDGER_LOCK_NAMESPACE = 'partner_ledger';
+
+/**
+ * Acquisisce il lock consultivo per-partner condiviso da attribuzioni,
+ * rettifiche, riserve, liquidazioni e modifiche rilevanti del profilo. Va
+ * acquisito SEMPRE per primo (prima di eventuali lock più fini) per evitare
+ * inversioni d'ordine e deadlock tra operazioni dello stesso partner.
+ */
+export async function lockPartnerTx(tx: Prisma.TransactionClient, partnerId: string): Promise<void> {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${PARTNER_LOCK_NAMESPACE}), hashtext(${partnerId}))::text AS lock_acquired`;
+}
+
+/**
+ * Ricerca (dentro la transazione) un profilo BANNATO che condivida gli
+ * identificativi fiscali indicati, escludendo il profilo stesso. Impedisce
+ * l'elusione del ban tramite un nuovo profilo con la stessa identità, sia in
+ * fase di ammissione/riattivazione, sia nella modifica degli identificativi,
+ * sia nelle ri-verifiche amministrative.
+ */
+export async function findBannedIdentifierTx(
+  tx: Prisma.TransactionClient,
+  input: { selfId: string; fiscalCodeNormalized: string | null; vatNumberNormalized: string | null },
+): Promise<{ id: string } | null> {
+  const clauses: Prisma.PartnerProfileWhereInput[] = [];
+  if (input.fiscalCodeNormalized) clauses.push({ fiscalCodeNormalized: input.fiscalCodeNormalized });
+  if (input.vatNumberNormalized) clauses.push({ vatNumberNormalized: input.vatNumberNormalized });
+  if (clauses.length === 0) return null;
+  return tx.partnerProfile.findFirst({
+    where: { status: 'BANNATO', id: { not: input.selfId }, OR: clauses },
+    select: { id: true },
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Referral
@@ -199,8 +232,9 @@ export async function attributeSale(input: AttributeSaleInput): Promise<Attribut
       return { created: false, reason: 'self-purchase' };
     }
 
-    // 3. Scrittura idempotente (lock consultivo su saleId).
+    // 3. Scrittura idempotente (lock per-partner + lock consultivo su saleId).
     return await prisma.$transaction(async (tx): Promise<AttributeSaleResult> => {
+      await lockPartnerTx(tx, input.partnerId);
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${PARTNER_ATTRIBUTION_LOCK_NAMESPACE}), hashtext(${saleId}))::text AS lock_acquired`;
 
       const existing = await tx.partnerAttribution.findUnique({
@@ -260,8 +294,12 @@ export interface ReversalInput {
   /** Ricerca dell'attribuzione per identificativo Stripe. */
   paymentIntentId?: string | null;
   subscriptionId?: string | null;
-  /** Importo di base (cumulativo) da rettificare, al netto dell'IVA. */
-  targetReversedCents: number;
+  /**
+   * Importo LORDO (cumulativo) rimborsato/contestato come riportato da Stripe.
+   * Viene normalizzato alla base commissionabile NETTA tramite i valori della
+   * vendita già registrati (rapporto base/importo).
+   */
+  grossReversedCents: number;
   /** Discriminatore univoco della rettifica (per idempotenza). */
   discriminator: string;
   reason: string;
@@ -274,6 +312,7 @@ interface AttributionSnapshot {
   id: string;
   partnerId: string;
   saleId: string;
+  saleAmountCents: number;
   baseCents: number;
   reversedCents: number;
   commissionCents: number;
@@ -309,8 +348,16 @@ export async function applyAttributionReversal(input: ReversalInput): Promise<Re
 
   try {
     return await prisma.$transaction(async (tx): Promise<ReversalOutcome> => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${PARTNER_LEDGER_LOCK_NAMESPACE}), hashtext(${refKey}))::text AS lock_acquired`;
+      // Il lock per-partner serializza rettifiche, riserve e liquidazioni dello
+      // stesso partner: va acquisito PRIMA di ogni lettura/scrittura economica.
+      const peek = await findAttributionTx(tx, {
+        paymentIntentId: input.paymentIntentId ?? null,
+        subscriptionId: input.subscriptionId ?? null,
+      });
+      if (!peek) return 'attribution-missing';
+      await lockPartnerTx(tx, peek.partnerId);
 
+      // Rilettura DENTRO la transazione, dopo il lock: valori sempre aggiornati.
       const attribution = await findAttributionTx(tx, {
         paymentIntentId: input.paymentIntentId ?? null,
         subscriptionId: input.subscriptionId ?? null,
@@ -319,7 +366,16 @@ export async function applyAttributionReversal(input: ReversalInput): Promise<Re
       if (!isSupportedCurrency(attribution.currency)) return 'noop';
 
       const prevTarget = clampInt(attribution.reversedCents, 0, attribution.baseCents);
-      const target = clampInt(input.targetReversedCents, 0, attribution.baseCents);
+      // L'importo Stripe è LORDO (IVA inclusa): va normalizzato alla base netta
+      // tramite il rapporto base/importo registrato della vendita.
+      const normalized = netReversalBaseCents(
+        input.grossReversedCents,
+        attribution.saleAmountCents,
+        attribution.baseCents,
+      );
+      // Semantica cumulativa: la base rettificata è un massimo (high-water mark),
+      // così rimborsi e contestazioni sovrapposti non vengono contati due volte.
+      const target = clampInt(Math.max(prevTarget, normalized), 0, attribution.baseCents);
       if (target <= prevTarget) return 'noop';
 
       const idempotencyKey = reversalKey(attribution.saleId, input.discriminator);
@@ -382,7 +438,12 @@ export async function restoreAttributionReversal(input: {
 
   try {
     return await prisma.$transaction(async (tx): Promise<ReversalOutcome> => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${PARTNER_LEDGER_LOCK_NAMESPACE}), hashtext(${refKey}))::text AS lock_acquired`;
+      const peek = await findAttributionTx(tx, {
+        paymentIntentId: input.paymentIntentId ?? null,
+        subscriptionId: input.subscriptionId ?? null,
+      });
+      if (!peek) return 'attribution-missing';
+      await lockPartnerTx(tx, peek.partnerId);
 
       const attribution = await findAttributionTx(tx, {
         paymentIntentId: input.paymentIntentId ?? null,
@@ -454,6 +515,7 @@ async function findAttributionTx(
     id: true,
     partnerId: true,
     saleId: true,
+    saleAmountCents: true,
     baseCents: true,
     reversedCents: true,
     commissionCents: true,
@@ -520,6 +582,7 @@ export async function reservePayoutLedger(
   input: { partnerId: string; payoutId: string; amountCents: number; currency: string },
 ): Promise<void> {
   const { partnerId, payoutId, amountCents, currency } = input;
+  await lockPartnerTx(tx, partnerId);
   await tx.partnerCommissionEntry.createMany({
     data: [
       {
@@ -553,6 +616,7 @@ export async function releasePayoutLedger(
   input: { partnerId: string; payoutId: string; amountCents: number; currency: string },
 ): Promise<void> {
   const { partnerId, payoutId, amountCents, currency } = input;
+  await lockPartnerTx(tx, partnerId);
   await tx.partnerCommissionEntry.createMany({
     data: [
       {
@@ -586,6 +650,7 @@ export async function settlePayoutLedger(
   input: { partnerId: string; payoutId: string; amountCents: number; currency: string },
 ): Promise<void> {
   const { partnerId, payoutId, amountCents, currency } = input;
+  await lockPartnerTx(tx, partnerId);
   await tx.partnerCommissionEntry.createMany({
     data: [
       {
@@ -607,6 +672,47 @@ export async function settlePayoutLedger(
         currency,
         idempotencyKey: payoutEntryKey(payoutId, 'SETTLE', 'PAID'),
         reason: 'Liquidazione eseguita',
+      },
+    ],
+    skipDuplicates: true,
+  });
+}
+
+/**
+ * Riconcilia l'importo di un payout con il saldo corrente: la quota riservata
+ * che eccede il saldo effettivamente disponibile (debito generato da rettifiche
+ * sopraggiunte) viene restituita da PENDING ad AVAILABLE e l'importo del payout
+ * va ridotto dal chiamante. Idempotente: la chiave di riconciliazione impedisce
+ * voci duplicate in caso di ripetizione della verifica.
+ */
+export async function reconcilePayoutLedger(
+  tx: Prisma.TransactionClient,
+  input: { partnerId: string; payoutId: string; amountCents: number; currency: string },
+): Promise<void> {
+  const { partnerId, payoutId, amountCents, currency } = input;
+  if (!Number.isInteger(amountCents) || amountCents <= 0) return;
+  await lockPartnerTx(tx, partnerId);
+  await tx.partnerCommissionEntry.createMany({
+    data: [
+      {
+        partnerId,
+        payoutId,
+        kind: 'UNRESERVE',
+        state: 'PENDING',
+        amountCents: -amountCents,
+        currency,
+        idempotencyKey: payoutReconcileKey(payoutId, 'verify-pending'),
+        reason: 'Riconciliazione liquidazione: quota eccedente liberata',
+      },
+      {
+        partnerId,
+        payoutId,
+        kind: 'UNRESERVE',
+        state: 'AVAILABLE',
+        amountCents: amountCents,
+        currency,
+        idempotencyKey: payoutReconcileKey(payoutId, 'verify-available'),
+        reason: 'Riconciliazione liquidazione: quota eccedente liberata',
       },
     ],
     skipDuplicates: true,
@@ -638,20 +744,38 @@ export interface SerializableAttributeSaleInput {
   stripeInvoiceId: string | null;
 }
 
-/** Payload riproducibile di un lavoro di rettifica. */
+/** Payload riproducibile di un lavoro di rettifica/ripristino. */
 export interface SerializableReversalInput {
   paymentIntentId: string | null;
   subscriptionId: string | null;
-  targetReversedCents: number;
+  /** Importo LORDO (cumulativo) rimborsato/contestato; ignorato nei ripristini. */
+  grossReversedCents: number;
   discriminator: string;
   reason: string;
 }
 
-export type PartnerJobKind = 'ATTRIBUTION' | 'REVERSAL';
+export type PartnerJobKind = 'ATTRIBUTION' | 'REVERSAL' | 'RESTORE';
 export type SerializablePartnerJobPayload = SerializableAttributeSaleInput | SerializableReversalInput;
 
 /** Numero massimo di tentativi prima che un lavoro richieda riconciliazione manuale. */
 export const PARTNER_JOB_MAX_ATTEMPTS = 6;
+
+/**
+ * Motivi di non-commissionabilità TEMPORANEI: il lavoro resta in coda per un
+ * nuovo tentativo (partner non ancora idoneo, database non disponibile, gate
+ * non ancora aperto). Gli altri motivi sono definitivi e chiudono il lavoro.
+ */
+const RETRYABLE_ATTRIBUTION_REASONS = new Set<string>([
+  'db-unavailable',
+  'partner-missing',
+  'partner-inactive',
+  'fiscal-unverified',
+  'program-gate',
+]);
+
+export function isRetryableAttributionReason(reason: string | undefined): boolean {
+  return reason !== undefined && RETRYABLE_ATTRIBUTION_REASONS.has(reason);
+}
 
 /** Accoda un lavoro Partner per l'elaborazione recuperabile (best-effort). */
 export async function enqueuePartnerJob(
@@ -679,8 +803,10 @@ export interface PartnerJobRunSummary {
  * residui). Idempotente: gli handler sottostanti usano chiavi unique, quindi
  * un replay non duplica accrediti o rettifiche. Non effettua polling: va
  * invocata manualmente (riconciliazione amministrativa) o in un cron esplicito.
- * Nessun evento economico viene eliminato: i lavori esauriti restano FAILED
- * per l'ispezione dell'amministratore.
+ * Un lavoro viene marcato DONE SOLO se l'elaborazione è stata completata:
+ * un esito temporaneamente incompleto resta in coda come FAILED per un nuovo
+ * tentativo. Nessun evento economico viene eliminato (a tentativi esauriti il
+ * lavoro resta FAILED per l'ispezione dell'amministratore).
  */
 export async function processPartnerJobs(limit = 25): Promise<PartnerJobRunSummary> {
   if (!isDatabaseConfigured()) return { processed: 0, failed: 0, pending: 0 };
@@ -696,12 +822,26 @@ export async function processPartnerJobs(limit = 25): Promise<PartnerJobRunSumma
   let failed = 0;
   for (const job of jobs) {
     try {
-      await runPartnerJob(job.kind, job.payload);
-      await prisma.partnerJob.update({
-        where: { id: job.id },
-        data: { status: 'DONE', lastError: null, attempts: { increment: 1 } },
-      });
-      processed += 1;
+      const completed = await runPartnerJob(job.kind, job.payload);
+      if (completed) {
+        await prisma.partnerJob.update({
+          where: { id: job.id },
+          data: { status: 'DONE', lastError: null, attempts: { increment: 1 } },
+        });
+        processed += 1;
+      } else {
+        // Elaborazione incompleta (esito temporaneamente non risolto): NON si
+        // marca DONE. Resta in coda per un nuovo tentativo.
+        await prisma.partnerJob.update({
+          where: { id: job.id },
+          data: {
+            status: 'FAILED',
+            lastError: 'elaborazione non completata: nuovo tentativo pianificato',
+            attempts: { increment: 1 },
+          },
+        });
+        failed += 1;
+      }
     } catch (err) {
       await prisma.partnerJob
         .update({
@@ -719,10 +859,57 @@ export async function processPartnerJobs(limit = 25): Promise<PartnerJobRunSumma
   return { processed, failed, pending };
 }
 
-async function runPartnerJob(kind: string, payload: Prisma.JsonValue): Promise<void> {
+/**
+ * Risolve l'identificativo di vendita di un lavoro di attribuzione quando il
+ * payload è stato accodato senza `saleRawId` (errore di lettura al momento del
+ * webhook): rilegge la riga di origine e la verifica. Restituisce null se la
+ * riga non è ancora leggibile/valida (il lavoro resta in coda).
+ */
+async function resolveAttributionInput(
+  input: SerializableAttributeSaleInput,
+): Promise<SerializableAttributeSaleInput | null> {
+  if (input.saleRawId) return input;
+  if (input.sourceType === 'SUBSCRIPTION_FIRST_PAYMENT') {
+    return input.stripeSubscriptionId ? { ...input, saleRawId: input.stripeSubscriptionId } : null;
+  }
+  const sessionId = input.stripeCheckoutSessionId;
+  if (!sessionId) return null;
+  if (input.sourceType === 'LIVE_EVENT_TICKET') {
+    const ticket = await prisma.liveEventTicket.findUnique({
+      where: { checkoutSessionId: sessionId },
+      select: { amountTotal: true, currency: true, userEmail: true, paymentIntentId: true, status: true },
+    });
+    if (!ticket || ticket.status !== 'succeeded') return null;
+    return {
+      ...input,
+      saleRawId: sessionId,
+      buyerEmail: ticket.userEmail,
+      amountPaidCents: ticket.amountTotal,
+      currency: ticket.currency,
+      stripePaymentIntentId: ticket.paymentIntentId,
+    };
+  }
+  const purchase = await prisma.purchase.findUnique({
+    where: { checkoutSessionId: sessionId },
+    select: { id: true, amountTotal: true, currency: true, userEmail: true, paymentIntentId: true, status: true },
+  });
+  if (!purchase || purchase.status !== 'succeeded') return null;
+  return {
+    ...input,
+    saleRawId: purchase.id,
+    buyerEmail: purchase.userEmail,
+    amountPaidCents: purchase.amountTotal,
+    currency: purchase.currency,
+    stripePaymentIntentId: purchase.paymentIntentId,
+  };
+}
+
+/** Esegue un lavoro e indica se l'elaborazione è stata COMPLETATA. */
+async function runPartnerJob(kind: string, payload: Prisma.JsonValue): Promise<boolean> {
   if (kind === 'ATTRIBUTION') {
-    const input = payload as unknown as SerializableAttributeSaleInput;
-    await attributeSale({
+    const input = await resolveAttributionInput(payload as unknown as SerializableAttributeSaleInput);
+    if (!input) return false;
+    const outcome = await attributeSale({
       sourceType: input.sourceType,
       saleRawId: input.saleRawId,
       partnerId: input.partnerId,
@@ -737,23 +924,28 @@ async function runPartnerJob(kind: string, payload: Prisma.JsonValue): Promise<v
       stripeSubscriptionId: input.stripeSubscriptionId,
       stripeInvoiceId: input.stripeInvoiceId,
     });
-    return;
+    return outcome.created || !isRetryableAttributionReason(outcome.reason);
   }
-  if (kind === 'REVERSAL') {
+  if (kind === 'REVERSAL' || kind === 'RESTORE') {
     const input = payload as unknown as SerializableReversalInput;
-    const outcome = await applyAttributionReversal({
-      paymentIntentId: input.paymentIntentId,
-      subscriptionId: input.subscriptionId,
-      targetReversedCents: input.targetReversedCents,
-      discriminator: input.discriminator,
-      reason: input.reason,
-    });
-    if (outcome === 'attribution-missing') {
-      // Vendita non ancora attribuita (webhook fuori ordine): mantieni il
-      // lavoro in coda per un nuovo tentativo, senza perdere la rettifica.
-      throw new Error('attribution-missing');
-    }
-    return;
+    const outcome =
+      kind === 'RESTORE'
+        ? await restoreAttributionReversal({
+            paymentIntentId: input.paymentIntentId,
+            subscriptionId: input.subscriptionId,
+            discriminator: input.discriminator,
+            reason: input.reason,
+          })
+        : await applyAttributionReversal({
+            paymentIntentId: input.paymentIntentId,
+            subscriptionId: input.subscriptionId,
+            grossReversedCents: input.grossReversedCents,
+            discriminator: input.discriminator,
+            reason: input.reason,
+          });
+    // Vendita non ancora attribuita (webhook fuori ordine) o database non
+    // disponibile: mantieni il lavoro in coda per un nuovo tentativo.
+    return outcome !== 'attribution-missing' && outcome !== 'db-unavailable';
   }
   throw new Error(`unsupported partner job kind: ${kind}`);
 }
