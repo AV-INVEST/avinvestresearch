@@ -28,12 +28,19 @@ import {
   PARTNER_PROGRAM_STATUS_LABELS,
   PARTNER_REGOLAMENTO_VERSION,
   PARTNER_STATUS_LABELS,
+  PARTNER_SUPPORTED_COUNTRIES,
   formatEuroCents,
+  partnerBeneficiaryName,
   type PartnerApplicationInput,
   type PartnerDashboardView,
   type PartnerDetailsInput,
   type PartnerStatus,
 } from '@/lib/partner/program-shared';
+import {
+  normalizeFiscalCode,
+  normalizeIban,
+  normalizeVatNumber,
+} from '@/lib/partner/validation';
 import { submitPartnerApplication, updateMyPartnerDetails, requestPartnerPayout } from '@/lib/partner/partner-service';
 
 const STATUS_ACCENT: Record<PartnerStatus, string> = {
@@ -48,10 +55,12 @@ function Field({
   label,
   children,
   hint,
+  error,
 }: {
   label: string;
   children: React.ReactNode;
   hint?: string;
+  error?: string | null;
 }) {
   return (
     <label className="block">
@@ -59,13 +68,27 @@ function Field({
         {label}
       </span>
       {children}
-      {hint ? <span className="mt-1 block text-[11px] text-av-muted/80">{hint}</span> : null}
+      {error ? (
+        <span className="mt-1 block text-[11px] font-medium text-red-300">{error}</span>
+      ) : hint ? (
+        <span className="mt-1 block text-[11px] text-av-muted/80">{hint}</span>
+      ) : null}
     </label>
   );
 }
 
-const inputClass =
-  'w-full rounded-xl border border-av-line bg-av-bg-2/60 px-3.5 py-2.5 text-sm text-white outline-none transition-colors placeholder:text-av-muted/60 focus:border-av-green-deep/60';
+const inputBase =
+  'w-full rounded-xl bg-av-bg-2/60 px-3.5 py-2.5 text-sm text-white outline-none transition-colors placeholder:text-av-muted/60';
+
+function inputCls(error?: string | null): string {
+  return `${inputBase} ${
+    error
+      ? 'border border-red-500/60 focus:border-red-500/60'
+      : 'border border-av-line focus:border-av-green-deep/60'
+  }`;
+}
+
+const inputClass = inputCls();
 
 function Feedback({ result }: { result: { kind: 'ok' | 'error'; text: string } | null }) {
   if (!result) return null;
@@ -82,31 +105,69 @@ function Feedback({ result }: { result: { kind: 'ok' | 'error'; text: string } |
   );
 }
 
-function ApplicationForm() {
+function ApplicationForm({ view }: { view?: PartnerDashboardView }) {
+  const self = view?.self ?? null;
+  const hasExistingFiscal = Boolean(self?.fiscalCodeMasked);
   const [form, setForm] = useState({
-    firstName: '',
-    lastName: '',
+    firstName: self?.firstName ?? '',
+    lastName: self?.lastName ?? '',
     adultConfirmed: false,
     fiscalResidenceCountry: 'IT',
     fiscalCode: '',
     vatNumber: '',
-    address: '',
-    streetNumber: '',
-    city: '',
-    province: '',
-    postalCode: '',
-    country: '',
+    address: self?.address ?? '',
+    streetNumber: self?.streetNumber ?? '',
+    city: self?.city ?? '',
+    province: self?.province ?? '',
+    postalCode: self?.postalCode ?? '',
+    country: self?.country ?? '',
   });
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => {
+      if (!(key in e)) return e;
+      const next = { ...e };
+      delete next[key as string];
+      return next;
+    });
+  }
+
+  // Validazione locale leggera per un riscontro immediato sui campi fiscali.
+  // La validazione autorevole resta comunque applicata lato server all'invio.
+  function validate(): boolean {
+    const errs: Record<string, string> = {};
+    if (!form.firstName.trim()) errs.firstName = 'Il nome è obbligatorio.';
+    if (!form.lastName.trim()) errs.lastName = 'Il cognome è obbligatorio.';
+    if (!form.fiscalCode.trim()) {
+      if (!hasExistingFiscal) errs.fiscalCode = 'Il codice fiscale è obbligatorio';
+    } else if (!normalizeFiscalCode(form.fiscalCode)) {
+      errs.fiscalCode = 'Il codice fiscale inserito non è valido';
+    }
+    if (
+      form.vatNumber.trim() &&
+      !normalizeVatNumber(form.vatNumber, form.fiscalResidenceCountry)
+    ) {
+      errs.vatNumber = 'La partita IVA inserita non è valida';
+    }
+    setErrors(errs);
+    return Object.keys(errs).length === 0;
   }
 
   function submit() {
     if (pending) return;
     setFeedback(null);
+    if (!form.adultConfirmed) {
+      setFeedback({
+        kind: 'error',
+        text: 'Conferma di essere maggiorenne e di aver letto e accettato il Regolamento Partner.',
+      });
+      return;
+    }
+    if (!validate()) return;
     const payload: PartnerApplicationInput = {
       firstName: form.firstName,
       lastName: form.lastName,
@@ -141,25 +202,50 @@ function ApplicationForm() {
       </p>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
-        <Field label="Nome">
-          <input className={inputClass} value={form.firstName} onChange={(e) => set('firstName', e.target.value)} />
-        </Field>
-        <Field label="Cognome">
-          <input className={inputClass} value={form.lastName} onChange={(e) => set('lastName', e.target.value)} />
-        </Field>
-        <Field label="Paese di residenza fiscale (ISO 2 lettere)" hint="Es. IT, FR, DE">
+        <Field label="Nome" error={errors.firstName}>
           <input
-            className={inputClass}
-            maxLength={2}
-            value={form.fiscalResidenceCountry}
-            onChange={(e) => set('fiscalResidenceCountry', e.target.value.toUpperCase())}
+            className={inputCls(errors.firstName)}
+            value={form.firstName}
+            onChange={(e) => set('firstName', e.target.value)}
           />
         </Field>
-        <Field label="Codice fiscale" hint="Obbligatorio per residenti fiscali in Italia">
-          <input className={inputClass} value={form.fiscalCode} onChange={(e) => set('fiscalCode', e.target.value)} />
+        <Field label="Cognome" error={errors.lastName}>
+          <input
+            className={inputCls(errors.lastName)}
+            value={form.lastName}
+            onChange={(e) => set('lastName', e.target.value)}
+          />
         </Field>
-        <Field label="Partita IVA (se posseduta)">
-          <input className={inputClass} value={form.vatNumber} onChange={(e) => set('vatNumber', e.target.value)} />
+        <Field label="Paese di residenza fiscale">
+          <select
+            className={inputClass}
+            value={form.fiscalResidenceCountry}
+            onChange={(e) => set('fiscalResidenceCountry', e.target.value)}
+          >
+            {PARTNER_SUPPORTED_COUNTRIES.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          label="Codice fiscale"
+          error={errors.fiscalCode}
+          hint={hasExistingFiscal ? 'Lascia vuoto per conservare il codice già registrato' : 'Obbligatorio per residenti fiscali in Italia'}
+        >
+          <input
+            className={inputCls(errors.fiscalCode)}
+            value={form.fiscalCode}
+            onChange={(e) => set('fiscalCode', e.target.value)}
+          />
+        </Field>
+        <Field label="Partita IVA (se presente)" error={errors.vatNumber}>
+          <input
+            className={inputCls(errors.vatNumber)}
+            value={form.vatNumber}
+            onChange={(e) => set('vatNumber', e.target.value)}
+          />
         </Field>
         <Field label="Indirizzo (opzionale)">
           <input className={inputClass} value={form.address} onChange={(e) => set('address', e.target.value)} />
@@ -183,14 +269,14 @@ function ApplicationForm() {
           Confermo di essere maggiorenne e di aver letto e accettato il{' '}
           <Link href="/partner/termini" className="link-underline text-av-green" target="_blank">
             Regolamento Partner
-          </Link>{' '}
-          (versione {PARTNER_REGOLAMENTO_VERSION}).
+          </Link>
+          .
         </span>
       </label>
 
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-av-muted">
-          I campi di residenza e bancari si possono completare anche dopo l&apos;approvazione.
+          I dati bancari e di residenza si possono completare anche dopo l&apos;approvazione.
         </p>
         <button
           type="button"
@@ -199,7 +285,7 @@ function ApplicationForm() {
           className="btn-primary w-full justify-center gap-2 shadow-glow-green-sm disabled:cursor-not-allowed sm:w-auto"
         >
           {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
-          Invia richiesta
+          {self ? 'Invia nuovamente' : 'Invia richiesta'}
         </button>
       </div>
 
@@ -210,9 +296,11 @@ function ApplicationForm() {
   );
 }
 
-function ProfileForm({ view }: { view: PartnerDashboardView }) {
+function ProfileForm({ view, includeBank }: { view: PartnerDashboardView; includeBank: boolean }) {
   const self = view.self;
   const [form, setForm] = useState({
+    firstName: self?.firstName ?? '',
+    lastName: self?.lastName ?? '',
     address: self?.address ?? '',
     streetNumber: self?.streetNumber ?? '',
     city: self?.city ?? '',
@@ -222,19 +310,54 @@ function ProfileForm({ view }: { view: PartnerDashboardView }) {
     fiscalCode: '',
     vatNumber: '',
     iban: '',
-    accountHolderName: self?.accountHolderName ?? '',
   });
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
+  // Il beneficiario del bonifico è derivato dall'identità verificata del
+  // titolare: nessun beneficiario terzo, campo non modificabile dal partner.
+  const beneficiary = partnerBeneficiaryName(self?.firstName ?? '', self?.lastName ?? '');
+
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => {
+      if (!(key in e)) return e;
+      const next = { ...e };
+      delete next[key as string];
+      return next;
+    });
+  }
+
+  // Validazione locale leggera: riscontro immediato sull'interfaccia.
+  // La validazione autorevole resta applicata lato server al salvataggio.
+  function validate(): boolean {
+    const errs: Record<string, string> = {};
+    if (!form.firstName.trim()) errs.firstName = 'Il nome è obbligatorio.';
+    if (!form.lastName.trim()) errs.lastName = 'Il cognome è obbligatorio.';
+    if (form.fiscalCode.trim() && !normalizeFiscalCode(form.fiscalCode)) {
+      errs.fiscalCode = 'Il codice fiscale inserito non è valido';
+    }
+    if (
+      form.vatNumber.trim() &&
+      !normalizeVatNumber(form.vatNumber, self?.fiscalResidenceCountry ?? 'IT')
+    ) {
+      errs.vatNumber = 'La partita IVA inserita non è valida';
+    }
+    if (includeBank && form.iban.trim() && !normalizeIban(form.iban)) {
+      errs.iban = "L'IBAN inserito non è valido";
+    }
+    setErrors(errs);
+    return Object.keys(errs).length === 0;
   }
 
   function submit() {
     if (pending) return;
     setFeedback(null);
+    if (!validate()) return;
     const payload: PartnerDetailsInput = {
+      firstName: form.firstName.trim() ? form.firstName : undefined,
+      lastName: form.lastName.trim() ? form.lastName : undefined,
       address: form.address,
       streetNumber: form.streetNumber,
       city: form.city,
@@ -243,8 +366,7 @@ function ProfileForm({ view }: { view: PartnerDashboardView }) {
       country: form.country,
       fiscalCode: form.fiscalCode.trim() ? form.fiscalCode : undefined,
       vatNumber: form.vatNumber.trim() ? form.vatNumber : undefined,
-      iban: form.iban.trim() ? form.iban : undefined,
-      accountHolderName: form.accountHolderName.trim() ? form.accountHolderName : undefined,
+      iban: includeBank && form.iban.trim() ? form.iban : undefined,
     };
     startTransition(async () => {
       const res = await updateMyPartnerDetails(payload);
@@ -257,23 +379,41 @@ function ProfileForm({ view }: { view: PartnerDashboardView }) {
     <div className="rounded-2xl border border-av-line bg-av-surface/60 p-4 backdrop-blur-xl sm:p-6">
       <div className="flex items-center gap-2">
         <Lock className="h-5 w-5 text-av-green" aria-hidden="true" />
-        <h2 className="font-display text-lg font-semibold text-white">Dati fiscali e di liquidazione</h2>
+        <h2 className="font-display text-lg font-semibold text-white">
+          {includeBank ? 'Dati anagrafici, fiscali e di liquidazione' : 'Dati anagrafici e fiscali'}
+        </h2>
       </div>
       <p className="mt-2 text-sm leading-relaxed text-av-muted">
-        I dati fiscali e bancari sono visibili solo a te e all&apos;amministratore. La modifica degli
-        identificativi fiscali richiede una nuova verifica; la modifica dell&apos;IBAN aggiorna la
-        data dei dati bancari.
+        I dati fiscali e bancari sono visibili solo a te e all&apos;amministratore. La modifica
+        dell&apos;identità, degli identificativi fiscali o dell&apos;IBAN richiede una nuova verifica
+        amministrativa.
       </p>
 
-      {self?.fiscalCodeMasked || self?.vatNumberMasked || self?.ibanMasked ? (
+      {self?.fiscalCodeMasked || self?.vatNumberMasked || (includeBank && self?.ibanMasked) ? (
         <div className="mt-4 grid gap-2 rounded-xl border border-av-line bg-av-bg-2/40 p-3 text-xs text-av-muted sm:grid-cols-3">
           <span>Codice fiscale: <strong className="text-white">{self?.fiscalCodeMasked ?? '—'}</strong></span>
           <span>Partita IVA: <strong className="text-white">{self?.vatNumberMasked ?? '—'}</strong></span>
-          <span>IBAN: <strong className="text-white">{self?.ibanMasked ?? '—'}</strong></span>
+          {includeBank ? (
+            <span>IBAN: <strong className="text-white">{self?.ibanMasked ?? '—'}</strong></span>
+          ) : null}
         </div>
       ) : null}
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <Field label="Nome" error={errors.firstName}>
+          <input
+            className={inputCls(errors.firstName)}
+            value={form.firstName}
+            onChange={(e) => set('firstName', e.target.value)}
+          />
+        </Field>
+        <Field label="Cognome" error={errors.lastName}>
+          <input
+            className={inputCls(errors.lastName)}
+            value={form.lastName}
+            onChange={(e) => set('lastName', e.target.value)}
+          />
+        </Field>
         <Field label="Indirizzo">
           <input className={inputClass} value={form.address} onChange={(e) => set('address', e.target.value)} />
         </Field>
@@ -292,22 +432,55 @@ function ProfileForm({ view }: { view: PartnerDashboardView }) {
         <Field label="Paese">
           <input className={inputClass} value={form.country} onChange={(e) => set('country', e.target.value)} />
         </Field>
-        <Field label="Nuovo codice fiscale" hint="Lascia vuoto per non modificare">
-          <input className={inputClass} value={form.fiscalCode} onChange={(e) => set('fiscalCode', e.target.value)} />
-        </Field>
-        <Field label="Nuova partita IVA" hint="Lascia vuoto per non modificare">
-          <input className={inputClass} value={form.vatNumber} onChange={(e) => set('vatNumber', e.target.value)} />
-        </Field>
-        <Field label="IBAN" hint="Lascia vuoto per non modificare">
-          <input className={inputClass} value={form.iban} onChange={(e) => set('iban', e.target.value)} />
-        </Field>
-        <Field label="Intestatario del conto">
+        <Field
+          label="Codice fiscale"
+          error={errors.fiscalCode}
+          hint="Lascia vuoto per conservare il valore gi\u00e0 registrato"
+        >
           <input
-            className={inputClass}
-            value={form.accountHolderName}
-            onChange={(e) => set('accountHolderName', e.target.value)}
+            className={inputCls(errors.fiscalCode)}
+            value={form.fiscalCode}
+            onChange={(e) => set('fiscalCode', e.target.value)}
           />
         </Field>
+        <Field
+          label="Partita IVA (se presente)"
+          error={errors.vatNumber}
+          hint="Lascia vuoto per conservare il valore gi\u00e0 registrato"
+        >
+          <input
+            className={inputCls(errors.vatNumber)}
+            value={form.vatNumber}
+            onChange={(e) => set('vatNumber', e.target.value)}
+          />
+        </Field>
+        {includeBank ? (
+          <>
+            <Field
+              label="IBAN del conto bancario"
+              error={errors.iban}
+              hint="Lascia vuoto per conservare il valore gi\u00e0 registrato"
+            >
+              <input
+                className={inputCls(errors.iban)}
+                value={form.iban}
+                onChange={(e) => set('iban', e.target.value)}
+              />
+            </Field>
+            <Field
+              label="Beneficiario del pagamento"
+              hint="Coincide con il titolare verificato: non modificabile autonomamente."
+            >
+              <input
+                className={`${inputBase} border border-av-line opacity-70`}
+                value={beneficiary || '\u2014'}
+                readOnly
+                disabled
+                aria-readonly="true"
+              />
+            </Field>
+          </>
+        ) : null}
       </div>
 
       <div className="mt-5 flex justify-end">
@@ -421,6 +594,7 @@ function PayoutRequestPanel({ view }: { view: PartnerDashboardView }) {
 
 export default function PartnerDashboard({ view }: { view: PartnerDashboardView }) {
   const { self, stats } = view;
+  const [resubmitOpen, setResubmitOpen] = useState(false);
 
   if (!view.hasProfile) {
     return (
@@ -469,7 +643,22 @@ export default function PartnerDashboard({ view }: { view: PartnerDashboardView 
     Math.round((stats.availableCommissionCents / PARTNER_PAYOUT_THRESHOLD_CENTS) * 100),
   );
   const reachable = stats.availableCommissionCents >= PARTNER_PAYOUT_THRESHOLD_CENTS;
-  const isActive = self?.status === 'ATTIVO';
+  const status = self?.status ?? null;
+  const isActive = status === 'ATTIVO';
+  const hasEconomicActivity =
+    stats.validSalesCount > 0 ||
+    stats.validSalesVolumeCents > 0 ||
+    stats.availableCommissionCents > 0 ||
+    stats.pendingCommissionCents > 0 ||
+    stats.paidCommissionCents > 0 ||
+    view.commissionHistory.length > 0 ||
+    view.payoutHistory.length > 0;
+  // La dashboard economica è riservata ai profili approvati (o già approvati,
+  // come sospesi/esclusi con diritti maturati): mai dashboard vuote a chi non è
+  // stato approvato.
+  const showEconomics =
+    !view.statsUnavailable &&
+    (isActive || ((status === 'SOSPESO' || status === 'BANNATO') && hasEconomicActivity));
 
   return (
     <div className="space-y-5">
@@ -480,7 +669,7 @@ export default function PartnerDashboard({ view }: { view: PartnerDashboardView 
         </p>
       </header>
 
-      {view.statsUnavailable ? (
+      {view.statsUnavailable && isActive ? (
         <div className="flex items-start gap-3 rounded-2xl border border-red-500/40 bg-red-500/[0.06] p-4 text-sm text-red-300">
           <AlertTriangle className="mt-0.5 h-5 w-5 flex-none" aria-hidden="true" />
           <p>
@@ -519,7 +708,7 @@ export default function PartnerDashboard({ view }: { view: PartnerDashboardView 
         </div>
       </div>
 
-      {!view.statsUnavailable ? (
+      {showEconomics ? (
         <>
       {/* Dashboard economica */}
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -600,31 +789,104 @@ export default function PartnerDashboard({ view }: { view: PartnerDashboardView 
         </>
       ) : null}
 
-      {self?.status === 'PENDING' ? (
-        <div className="flex items-start gap-3 rounded-2xl border border-av-yellow-deep/40 bg-av-yellow/[0.06] p-4 text-sm text-av-yellow/90">
-          <Clock className="mt-0.5 h-5 w-5 flex-none text-av-yellow" aria-hidden="true" />
-          <p>La tua richiesta &egrave; in attesa di approvazione manuale. Il link personale e il codice saranno assegnati dopo l&apos;approvazione.</p>
+      {/* Contenuti coerenti con lo stato individuale */}
+      {status === 'RIFIUTATO' ? (
+        <div className="rounded-2xl border border-red-500/40 bg-red-500/[0.06] p-4 text-sm text-red-300 sm:p-5">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 flex-none" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="font-semibold text-red-300">Richiesta non approvata</p>
+              {self?.statusReason ? (
+                <p className="mt-1 leading-relaxed text-red-200/90">
+                  Motivazione: {self.statusReason}
+                </p>
+              ) : (
+                <p className="mt-1 leading-relaxed text-red-200/90">
+                  La richiesta di adesione non &egrave; stata approvata. Puoi correggere i dati e
+                  inviarla nuovamente.
+                </p>
+              )}
+              {self?.statusReasonAtIso ? (
+                <p className="mt-1 text-xs text-red-200/70">
+                  Decisione del {new Date(self.statusReasonAtIso).toLocaleDateString('it-IT')}
+                </p>
+              ) : null}
+              {view.canApply ? (
+                <button
+                  type="button"
+                  onClick={() => setResubmitOpen((v) => !v)}
+                  className="btn-primary mt-4 w-full justify-center gap-2 shadow-glow-green-sm sm:w-auto"
+                >
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  Correggi e invia nuovamente
+                </button>
+              ) : (
+                <p className="mt-3 text-xs text-red-200/70">
+                  Le iscrizioni al Programma Partner non sono al momento aperte: la ripresentazione
+                  sar&agrave; possibile quando il programma sar&agrave; attivo.
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       ) : null}
 
-      {self?.status === 'SOSPESO' || self?.status === 'BANNATO' ? (
-        <div className="flex items-start gap-3 rounded-2xl border border-red-500/40 bg-red-500/[0.06] p-4 text-sm text-red-300">
-          <AlertTriangle className="mt-0.5 h-5 w-5 flex-none" aria-hidden="true" />
+      {status === 'PENDING' ? (
+        <div className="flex items-start gap-3 rounded-2xl border border-av-yellow-deep/40 bg-av-yellow/[0.06] p-4 text-sm text-av-yellow/90">
+          <Clock className="mt-0.5 h-5 w-5 flex-none text-av-yellow" aria-hidden="true" />
           <p>
-            L&apos;affiliazione non &egrave; operativa in questo stato: non vengono attribuite nuove
-            vendite. Lo storico e i saldi gi&agrave; consolidati restano conservati.
+            Richiesta inviata: &egrave; in attesa di revisione manuale. Il codice Partner e il link
+            personale saranno assegnati dopo l&apos;approvazione. Puoi correggere i dati anagrafici
+            e fiscali nel modulo sottostante.
           </p>
         </div>
       ) : null}
 
-      <ProfileForm view={view} />
+      {status === 'SOSPESO' ? (
+        <div className="flex items-start gap-3 rounded-2xl border border-av-yellow-deep/40 bg-av-yellow/[0.06] p-4 text-sm text-av-yellow/90">
+          <AlertTriangle className="mt-0.5 h-5 w-5 flex-none text-av-yellow" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="font-semibold text-av-yellow">Affiliazione sospesa</p>
+            {self?.statusReason ? <p className="mt-1">Motivazione: {self.statusReason}</p> : null}
+            <p className="mt-1">
+              Non vengono attribuite nuove vendite. Storico e saldi gi&agrave; consolidati restano
+              conservati.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
-      {!isActive ? null : (
+      {status === 'BANNATO' ? (
+        <div className="flex items-start gap-3 rounded-2xl border border-red-500/50 bg-red-500/[0.06] p-4 text-sm text-red-300">
+          <AlertTriangle className="mt-0.5 h-5 w-5 flex-none" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="font-semibold text-red-300">Profilo escluso dal programma</p>
+            {self?.statusReason ? (
+              <p className="mt-1 text-red-200/90">Motivazione: {self.statusReason}</p>
+            ) : null}
+            <p className="mt-1 text-red-200/80">
+              Non &egrave; possibile presentare una nuova adesione. Eventuali importi gi&agrave;
+              maturati restano registrati nello storico.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Ripresentazione dell'adesione dopo un rifiuto */}
+      {status === 'RIFIUTATO' && resubmitOpen && view.canApply ? <ApplicationForm view={view} /> : null}
+
+      {/* Correzione dei dati prima dell'approvazione (nessun dato bancario) */}
+      {status === 'PENDING' ? <ProfileForm view={view} includeBank={false} /> : null}
+
+      {/* Correzione dei dati dopo l'approvazione (con dati bancari) */}
+      {status === 'ATTIVO' || status === 'SOSPESO' ? <ProfileForm view={view} includeBank /> : null}
+
+      {isActive ? (
         <p className="text-xs text-av-muted">
           Payout su richiesta: il bonifico viene erogato manualmente dall&apos;amministratore previa
           verifica dei dati fiscali e bancari.
         </p>
-      )}
+      ) : null}
     </div>
   );
 }

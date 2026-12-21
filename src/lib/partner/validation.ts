@@ -1,6 +1,9 @@
 /**
  * Validazione e normalizzazione (lato server) dei dati fiscali e bancari
- * del Programma Partner. Modulo puro, senza dipendenze esterne.
+ * del Programma Partner. Modulo puro, senza dipendenze esterne e senza
+ * servizi di verifica remoti: le funzioni sono importabili anche lato client
+ * per un riscontro immediato sull'interfaccia, ma la validazione autorevole
+ * resta comunque applicata lato server all'invio o al salvataggio.
  */
 
 const CF_ODD_MAP: Record<string, number> = {
@@ -10,24 +13,42 @@ const CF_ODD_MAP: Record<string, number> = {
   U: 16, V: 10, W: 22, X: 25, Y: 24, Z: 23,
 };
 
-const OMOCodia_MAP: Record<string, string> = {
+/** Sostituzioni di omocodia: cifra → lettera. */
+const OMOCODIA_MAP: Record<string, string> = {
   L: '0', M: '1', N: '2', P: '3', Q: '4', R: '5', S: '6', T: '7', U: '8', V: '9',
 };
 
+/**
+ * Struttura di un codice fiscale italiano di persona fisica (16 caratteri).
+ * Le posizioni numeriche ammettono anche le lettere di omocodia.
+ */
 const CF_STRUCTURE = /^[A-Z]{6}[0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/;
 
+/**
+ * Posizioni (0-based) che possono subire omocodia: anno (6,7), giorno (9,10) e
+ * le tre cifre del codice catastale (12,13,14). Il carattere del mese (8) e la
+ * lettera del catastale (11) NON sono coinvolti: decodificarli corromperebbe il
+ * checksum di codici fiscali validi.
+ */
+const OMOCODIA_POSITIONS = [6, 7, 9, 10, 12, 13, 14] as const;
+
+/** Decodifica le cifre sostituite da omocodia, riportando le cifre reali. */
 function decodeOmocodia(cf: string): string {
-  const positions = [6, 7, 9, 10, 11, 12, 13, 14];
   const chars = cf.split('');
-  for (const pos of positions) {
+  for (const pos of OMOCODIA_POSITIONS) {
     const c = chars[pos];
-    if (OMOCodia_MAP[c]) chars[pos] = OMOCodia_MAP[c];
+    if (OMOCODIA_MAP[c]) chars[pos] = OMOCODIA_MAP[c];
   }
   return chars.join('');
 }
 
-function isValidItalianFiscalCode(cf: string): boolean {
-  if (!CF_STRUCTURE.test(cf)) return false;
+/**
+ * Verifica un codice fiscale italiano di persona fisica: struttura a 16
+ * caratteri e carattere di controllo calcolato sui caratteri effettivamente
+ * presenti (dopo la decodifica dell'omocodia).
+ */
+export function isValidItalianFiscalCode(cf: string): boolean {
+  if (typeof cf !== 'string' || !CF_STRUCTURE.test(cf)) return false;
   const decoded = decodeOmocodia(cf);
   let sum = 0;
   for (let i = 0; i < 15; i++) {
@@ -48,20 +69,34 @@ function isValidItalianFiscalCode(cf: string): boolean {
 }
 
 /**
- * Normalizza un codice fiscale. Accetta codici fiscali italiani a 16 caratteri
- * (con verifica del carattere di controllo) e codici numerici a 11 cifre.
- * Restituisce il valore normalizzato (maiuscolo, senza spazi) oppure null.
+ * Normalizza un codice fiscale di persona fisica italiana: rimuove spazi,
+ * converte in maiuscolo e richiede 16 caratteri con carattere di controllo
+ * valido (gestendo l'omocodia). Restituisce il valore normalizzato oppure null.
+ * Un valore di 11 cifre NON è accettato: quello è un identificativo di partita
+ * IVA e non un codice fiscale di persona fisica.
  */
 export function normalizeFiscalCode(raw: string | null | undefined): string | null {
   if (typeof raw !== 'string') return null;
   const clean = raw.replace(/\s+/g, '').toUpperCase();
   if (clean.length === 0) return null;
-  if (/^\d{11}$/.test(clean)) return clean;
   return isValidItalianFiscalCode(clean) ? clean : null;
 }
 
-function isValidItalianVat(v: string): boolean {
-  if (!/^\d{11}$/.test(v)) return false;
+/**
+ * Forma canonica del codice fiscale: identica al valore normalizzato ma con le
+ * cifre di omocodia ricondotte alla cifra reale (es. L→0). Usata come chiave
+ * anti-elusione, così le varianti di omocodia della stessa persona collassano
+ * allo stesso identificativo. Restituisce null se il codice non è valido.
+ */
+export function canonicalFiscalCode(raw: string | null | undefined): string | null {
+  const clean = normalizeFiscalCode(raw);
+  if (!clean) return null;
+  return decodeOmocodia(clean);
+}
+
+/** Verifica una partita IVA italiana: 11 cifre con carattere di controllo. */
+export function isValidItalianVat(v: string): boolean {
+  if (typeof v !== 'string' || !/^\d{11}$/.test(v)) return false;
   let sum = 0;
   for (let i = 0; i < 11; i++) {
     const n = Number(v[i]);
@@ -96,15 +131,70 @@ export function normalizeVatNumber(
 }
 
 /**
- * Normalizza un IBAN: rimuove spazi, converte in maiuscolo e verifica il
- * carattere di controllo con l'algoritmo MOD-97. Restituisce l'IBAN
- * normalizzato oppure null.
+ * Tabella locale dei formati IBAN supportati: lunghezza nazionale e struttura
+ * del BBAN (dopo il prefisso Paese + cifre di controllo). Nessun servizio
+ * esterno: la verifica è matematica e strutturale, non prova di intestazione.
+ */
+const PARTNER_IBAN_FORMATS: Record<string, { length: number; bban: RegExp }> = {
+  AD: { length: 24, bban: /^\d{8}[A-Z0-9]{12}$/ },
+  AT: { length: 20, bban: /^\d{16}$/ },
+  BE: { length: 16, bban: /^\d{12}$/ },
+  BG: { length: 22, bban: /^[A-Z]{4}\d{6}[A-Z0-9]{8}$/ },
+  CH: { length: 21, bban: /^\d{5}[A-Z0-9]{12}$/ },
+  CY: { length: 28, bban: /^\d{8}[A-Z0-9]{16}$/ },
+  CZ: { length: 24, bban: /^\d{20}$/ },
+  DE: { length: 22, bban: /^\d{18}$/ },
+  DK: { length: 18, bban: /^\d{14}$/ },
+  EE: { length: 20, bban: /^\d{16}$/ },
+  ES: { length: 24, bban: /^\d{20}$/ },
+  FI: { length: 18, bban: /^\d{14}$/ },
+  FR: { length: 27, bban: /^\d{10}[A-Z0-9]{11}\d{2}$/ },
+  GB: { length: 22, bban: /^[A-Z]{4}\d{14}$/ },
+  GR: { length: 27, bban: /^\d{7}[A-Z0-9]{16}$/ },
+  HR: { length: 21, bban: /^\d{17}$/ },
+  HU: { length: 28, bban: /^\d{24}$/ },
+  IE: { length: 22, bban: /^[A-Z]{4}\d{14}$/ },
+  IS: { length: 26, bban: /^\d{22}$/ },
+  IT: { length: 27, bban: /^[A-Z]\d{10}[A-Z0-9]{12}$/ },
+  LI: { length: 21, bban: /^\d{5}[A-Z0-9]{12}$/ },
+  LT: { length: 20, bban: /^\d{16}$/ },
+  LU: { length: 20, bban: /^\d{3}[A-Z0-9]{13}$/ },
+  LV: { length: 21, bban: /^[A-Z]{4}[A-Z0-9]{13}$/ },
+  MC: { length: 27, bban: /^\d{10}[A-Z0-9]{11}\d{2}$/ },
+  MT: { length: 31, bban: /^[A-Z]{4}\d{5}[A-Z0-9]{18}$/ },
+  NL: { length: 18, bban: /^[A-Z]{4}\d{10}$/ },
+  NO: { length: 15, bban: /^\d{11}$/ },
+  PL: { length: 28, bban: /^\d{24}$/ },
+  PT: { length: 25, bban: /^\d{21}$/ },
+  RO: { length: 24, bban: /^[A-Z]{4}[A-Z0-9]{16}$/ },
+  SE: { length: 24, bban: /^\d{20}$/ },
+  SI: { length: 19, bban: /^\d{15}$/ },
+  SK: { length: 24, bban: /^\d{20}$/ },
+  SM: { length: 27, bban: /^[A-Z]\d{10}[A-Z0-9]{12}$/ },
+};
+
+/** Indica se il formato IBAN del Paese indicato è supportato localmente. */
+export function isSupportedIbanCountry(countryCode: string): boolean {
+  return Object.prototype.hasOwnProperty.call(PARTNER_IBAN_FORMATS, countryCode.toUpperCase());
+}
+
+/**
+ * Normalizza un IBAN: rimuove spazi, converte in maiuscolo e verifica codice
+ * Paese, lunghezza nazionale, struttura del BBAN e carattere di controllo
+ * (algoritmo MOD-97). Restituisce l'IBAN normalizzato oppure null.
  */
 export function normalizeIban(raw: string | null | undefined): string | null {
   if (typeof raw !== 'string') return null;
   const clean = raw.replace(/\s+/g, '').toUpperCase();
-  if (clean.length < 15 || clean.length > 34) return null;
-  if (!/^[A-Z]{2}[0-9]{2}[A-Z0-9]+$/.test(clean)) return null;
+  if (clean.length < 4) return null;
+  const country = clean.slice(0, 2);
+  const check = clean.slice(2, 4);
+  if (!/^[A-Z]{2}$/.test(country)) return null;
+  if (!/^[0-9]{2}$/.test(check)) return null;
+  const format = PARTNER_IBAN_FORMATS[country];
+  if (!format) return null;
+  if (clean.length !== format.length) return null;
+  if (!format.bban.test(clean.slice(4))) return null;
   const rearranged = clean.slice(4) + clean.slice(0, 4);
   let remainder = 0;
   for (const ch of rearranged) {

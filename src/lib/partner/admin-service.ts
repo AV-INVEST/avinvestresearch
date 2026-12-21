@@ -13,6 +13,7 @@ import {
   PARTNER_ADMIN_DECISION_ACTIONS,
   PARTNER_ADMIN_PAYOUT_ACTIONS,
   maskSecret,
+  partnerBeneficiaryName,
   safePartnerErrorMessage,
   type PartnerActionResult,
   type PartnerAdminCounters,
@@ -565,6 +566,8 @@ export async function adminActOnPayout(input: {
           status: true,
           verificationRequired: true,
           bankVerifiedAt: true,
+          accountHolderSnapshot: true,
+          ibanSnapshot: true,
         },
       });
       if (!payout) return { ok: false, error: 'Richiesta di liquidazione non trovata.' };
@@ -583,6 +586,30 @@ export async function adminActOnPayout(input: {
       if (action === 'VERIFY') {
         if (payout.status !== 'PROCESSING') {
           return { ok: false, error: 'Prendere in carico la richiesta prima della verifica bancaria.' };
+        }
+        // Il beneficiario del bonifico deve coincidere SEMPRE con la persona
+        // fisica titolare del profilo verificato: nessun beneficiario terzo.
+        // Se l'identità è cambiata dopo la richiesta, la verifica è bloccata.
+        const owner = await tx.partnerProfile.findUnique({
+          where: { id: payout.partnerId },
+          select: { firstName: true, lastName: true, iban: true },
+        });
+        if (!owner) return { ok: false, error: 'Profilo Partner non trovato.' };
+        const expectedBeneficiary = partnerBeneficiaryName(owner.firstName, owner.lastName);
+        if (
+          !expectedBeneficiary ||
+          (payout.accountHolderSnapshot ?? '') !== expectedBeneficiary ||
+          (payout.ibanSnapshot ?? '') !== (owner.iban ?? '')
+        ) {
+          await tx.partnerPayout.update({
+            where: { id: payoutId },
+            data: { verificationRequired: true },
+          });
+          return {
+            ok: false,
+            error:
+              'Verifica bloccata: il beneficiario o l\u2019IBAN della richiesta non coincidono con l\u2019identità verificata del titolare. Richiedere una nuova verifica.',
+          };
         }
         // La verifica NON si limita ad azzerare il blocco: riconcilia l'importo
         // con il saldo corrente. Se rettifiche sopraggiunte hanno ridotto il

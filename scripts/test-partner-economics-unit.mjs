@@ -29,12 +29,21 @@ import {
 import {
   PARTNER_COMMISSION_PERCENT,
   PARTNER_PAYOUT_THRESHOLD_CENTS,
+  PARTNER_SIGNUP_OPEN_LABEL,
+  PARTNER_SUPPORTED_COUNTRIES,
+  partnerBeneficiaryName,
   partnerPointsFromVolumeCents,
   safePartnerErrorMessage,
   isPartnerSignupEnabled,
 } from '@/lib/partner/program-shared';
 import { signReferralValue, verifyReferralValue } from '@/lib/partner/referral-cookie';
-import { normalizeFiscalCode, normalizeIban } from '@/lib/partner/validation';
+import {
+  normalizeFiscalCode,
+  normalizeIban,
+  normalizeVatNumber,
+  canonicalFiscalCode,
+  isSupportedIbanCountry,
+} from '@/lib/partner/validation';
 
 const passes = [];
 const failures = [];
@@ -188,16 +197,44 @@ function run() {
     eq('CF in omocodia valido', normalizeFiscalCode('RSSMRAURTMLARSNS'), 'RSSMRAURTMLARSNS');
     eq('CF minuscolo/spazi normalizzato', normalizeFiscalCode(' rssmra85t10a562s '), 'RSSMRA85T10A562S');
     eq('CF carattere di controllo errato -> null', normalizeFiscalCode('RSSMRA85T10A562A'), null);
-    eq('CF numerico 11 cifre accettato', normalizeFiscalCode('12345678901'), '12345678901');
+    eq('CF numerico 11 cifre NON accettato (non \u00e8 un CF)', normalizeFiscalCode('12345678901'), null);
     eq('CF troncato -> null', normalizeFiscalCode('RSSMRA'), null);
+    eq('CF assente (stringa vuota) -> null', normalizeFiscalCode(''), null);
+    eq('CF assente (null) -> null', normalizeFiscalCode(null), null);
+
+    // Chiave canonica: le varianti di omocodia della stessa persona collassano
+    // allo stesso identificativo (anti-elusione), senza fondere persone diverse.
+    eq('chiave canonica CF base', canonicalFiscalCode('RSSMRA85T10A562S'), 'RSSMRA85T10A562S');
+    eq('chiave canonica CF omocodia = base', canonicalFiscalCode('RSSMRAURTMLARSNS'), 'RSSMRA85T10A562S');
+    check(
+      'varianti di omocodia collassano alla stessa chiave',
+      canonicalFiscalCode('RSSMRA85T10A562S') === canonicalFiscalCode('RSSMRAURTMLARSNS'),
+    );
+    eq('chiave canonica CF non valido -> null', canonicalFiscalCode('12345678901'), null);
   }
 
-  console.log('\n=== M. IBAN MOD-97 (audit FASE 4) ===');
+  console.log('\n=== L2. Partita IVA italiana (audit post-collaudo) ===');
+  {
+    eq('P.IVA valida (11 cifre, checksum ok)', normalizeVatNumber('00743110157', 'IT'), '00743110157');
+    eq('P.IVA con spazi normalizzata', normalizeVatNumber(' 0074 3110 157 ', 'IT'), '00743110157');
+    eq('P.IVA checksum errato -> null', normalizeVatNumber('12345678901', 'IT'), null);
+    eq('P.IVA troppo corta -> null', normalizeVatNumber('1234567890', 'IT'), null);
+    eq('P.IVA assente -> null', normalizeVatNumber('', 'IT'), null);
+  }
+
+  console.log('\n=== M. IBAN: Paese, lunghezza nazionale, struttura e MOD-97 (audit post-collaudo) ===');
   {
     eq('IBAN IT valido', normalizeIban('IT60X0542811101000000123456'), 'IT60X0542811101000000123456');
     eq('IBAN con spazi normalizzato', normalizeIban('IT60 X054 2811 1010 0000 0123 456'), 'IT60X0542811101000000123456');
-    eq('IBAN check errato -> null', normalizeIban('IT61X0542811101000000123456'), null);
+    eq('IBAN IT: esattamente 27 caratteri', normalizeIban('IT60X0542811101000000123456').length, 27);
+    eq('IBAN checksum MOD-97 errato -> null', normalizeIban('IT61X0542811101000000123456'), null);
+    eq('IBAN lunghezza nazionale errata (25) -> null', normalizeIban('IT60X05428111010000001234'), null);
+    eq('IBAN Paese non supportato -> null', normalizeIban('XX60X0542811101000000123456'), null);
     eq('IBAN troppo corto -> null', normalizeIban('IT60X054'), null);
+    eq('IBAN DE valido (22 caratteri)', normalizeIban('DE89370400440532013000'), 'DE89370400440532013000');
+    eq('IBAN assente -> null', normalizeIban(''), null);
+    check('IT \u00e8 un Paese IBAN supportato', isSupportedIbanCountry('IT'));
+    check('ZZ non \u00e8 un Paese IBAN supportato', !isSupportedIbanCountry('ZZ'));
   }
 
   console.log('\n=== N. Gate di apertura fail-closed (audit FASE 4) ===');
@@ -260,6 +297,21 @@ function run() {
     check('fattura pagata ma importo 0 -> non valida', !isInvoiceEffectivelyPaid('paid', true, 0));
     check('fattura pagata ma importo negativo -> non valida', !isInvoiceEffectivelyPaid('paid', true, -5));
     check('fattura non pagata -> non valida', !isInvoiceEffectivelyPaid(null, false, 1000));
+  }
+
+  console.log('\n=== P. Beneficiario, Paesi supportati e stato pubblico (post-collaudo) ===');
+  {
+    eq('beneficiario derivato dal titolare', partnerBeneficiaryName('Mario', 'Rossi'), 'Mario Rossi');
+    eq('beneficiario con solo nome', partnerBeneficiaryName('Mario', ''), 'Mario');
+    eq('beneficiario vuoto se identit\u00e0 vuota', partnerBeneficiaryName('', ''), '');
+    check(
+      'il beneficiario non \u00e8 un terzo diverso dal titolare',
+      partnerBeneficiaryName('Mario', 'Rossi') !== partnerBeneficiaryName('Luca', 'Bianchi'),
+    );
+    eq('unico Paese supportato: Italia', PARTNER_SUPPORTED_COUNTRIES.length, 1);
+    eq('codice Paese supportato', PARTNER_SUPPORTED_COUNTRIES[0].code, 'IT');
+    eq('etichetta Paese supportato', PARTNER_SUPPORTED_COUNTRIES[0].label, 'Italia');
+    eq('etichetta pubblica iscrizioni aperte', PARTNER_SIGNUP_OPEN_LABEL, 'Iscrizioni aperte');
   }
 }
 

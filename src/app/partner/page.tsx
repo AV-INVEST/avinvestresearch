@@ -20,6 +20,8 @@ import {
   PARTNER_PAYOUT_THRESHOLD_EUR,
   PARTNER_PROGRAM_STATUS_DESCRIPTIONS,
   PARTNER_PROGRAM_STATUS_LABELS,
+  PARTNER_SIGNUP_OPEN_DESCRIPTION,
+  PARTNER_SIGNUP_OPEN_LABEL,
 } from '@/lib/partner/program-shared';
 
 export const dynamic = 'force-dynamic';
@@ -59,7 +61,7 @@ const highlights: Array<{ Icon: typeof Gift; title: string; text: string }> = [
   },
   {
     Icon: Clock,
-    title: `Payout a ${PARTNER_PAYOUT_THRESHOLD_EUR} €`,
+    title: `Payout a partire da ${PARTNER_PAYOUT_THRESHOLD_EUR} €`,
     text: 'Puoi richiedere il pagamento al raggiungimento della soglia minima di maturato.',
   },
   {
@@ -81,7 +83,12 @@ export default async function PartnerPage() {
   // l'autorizzazione esplicita di rilascio registrata dall'amministratore:
   // il gate è comunque applicato lato server (fail-closed).
   const canJoin = await isPartnerSignupOpen();
-  const statusLabel = PARTNER_PROGRAM_STATUS_LABELS[status];
+  // Lo stato pubblico riflette l'apertura EFFETTIVA delle iscrizioni: quando
+  // operative (stato ATTIVO e rilascio registrato) viene evidenziato in verde.
+  const statusLabel = canJoin ? PARTNER_SIGNUP_OPEN_LABEL : PARTNER_PROGRAM_STATUS_LABELS[status];
+  const statusDescription = canJoin
+    ? PARTNER_SIGNUP_OPEN_DESCRIPTION
+    : PARTNER_PROGRAM_STATUS_DESCRIPTIONS[status];
 
   return (
     <div className="relative min-h-screen pt-24 sm:pt-28">
@@ -133,13 +140,19 @@ export default async function PartnerPage() {
           </div>
 
           <p className="mt-4 flex items-center justify-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-av-line bg-av-surface/40 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-av-muted">
+            <span
+              className={
+                canJoin
+                  ? 'inline-flex items-center gap-1.5 rounded-full border border-av-green-deep/60 bg-av-green/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-av-green'
+                  : 'inline-flex items-center gap-1.5 rounded-full border border-av-line bg-av-surface/40 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-av-muted'
+              }
+            >
               <Clock className="h-3.5 w-3.5 text-av-green" aria-hidden="true" />
               Stato programma: {statusLabel}
             </span>
           </p>
           <p className="mx-auto mt-3 max-w-xl text-xs leading-relaxed text-av-muted sm:text-sm">
-            {PARTNER_PROGRAM_STATUS_DESCRIPTIONS[status]}
+            {statusDescription}
           </p>
         </header>
 
@@ -228,10 +241,20 @@ export default async function PartnerPage() {
               risposte alle domande più comuni.
             </p>
             <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
-              <Link href="/partner/termini" className="btn-primary w-full justify-center gap-2 shadow-glow-green-sm sm:w-auto">
-                Leggi il Regolamento
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+              {canJoin ? (
+                <Link
+                  href="/area-membri/partner"
+                  className="btn-primary w-full justify-center gap-2 shadow-glow-green-sm sm:w-auto"
+                >
+                  Richiedi l&apos;adesione
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              ) : (
+                <Link href="/partner/termini" className="btn-primary w-full justify-center gap-2 shadow-glow-green-sm sm:w-auto">
+                  Leggi il Regolamento
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              )}
               <Link href="/#faq" className="btn-ghost w-full justify-center gap-2 text-sm sm:w-auto">
                 FAQ Partner
               </Link>

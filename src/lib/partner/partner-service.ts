@@ -11,6 +11,7 @@ import {
   PARTNER_PAYOUT_CONDITIONS_VERSION,
   PARTNER_PAYOUT_THRESHOLD_CENTS,
   maskSecret,
+  partnerBeneficiaryName,
   safePartnerErrorMessage,
   type PartnerActionResult,
   type PartnerApplicationInput,
@@ -20,6 +21,7 @@ import {
   type PartnerSelfView,
 } from '@/lib/partner/program-shared';
 import {
+  canonicalFiscalCode,
   normalizeCountryCode,
   normalizeFiscalCode,
   normalizeIban,
@@ -35,32 +37,35 @@ async function currentUserEmail(): Promise<string | null> {
   return normalizeEmail(session?.user?.email);
 }
 
-function toSelfView(profile: {
-  id: string;
-  status: PartnerSelfView['status'];
-  firstName: string;
-  lastName: string;
-  email: string;
-  adultConfirmed: boolean;
-  fiscalResidenceCountry: string;
-  fiscalCode: string | null;
-  vatNumber: string | null;
-  address: string | null;
-  streetNumber: string | null;
-  city: string | null;
-  province: string | null;
-  postalCode: string | null;
-  country: string | null;
-  iban: string | null;
-  accountHolderName: string | null;
-  partnerCode: string | null;
-  regolamentoVersion: string;
-  regolamentoAcceptedAt: Date;
-  requestedAt: Date;
-  approvedAt: Date | null;
-  updatedAt: Date;
-  bankDetailsUpdatedAt: Date | null;
-}): PartnerSelfView {
+function toSelfView(
+  profile: {
+    id: string;
+    status: PartnerSelfView['status'];
+    firstName: string;
+    lastName: string;
+    email: string;
+    adultConfirmed: boolean;
+    fiscalResidenceCountry: string;
+    fiscalCode: string | null;
+    vatNumber: string | null;
+    address: string | null;
+    streetNumber: string | null;
+    city: string | null;
+    province: string | null;
+    postalCode: string | null;
+    country: string | null;
+    iban: string | null;
+    accountHolderName: string | null;
+    partnerCode: string | null;
+    regolamentoVersion: string;
+    regolamentoAcceptedAt: Date;
+    requestedAt: Date;
+    approvedAt: Date | null;
+    updatedAt: Date;
+    bankDetailsUpdatedAt: Date | null;
+  },
+  latest: { reason: string | null; action: string | null; atIso: string | null },
+): PartnerSelfView {
   const personalLink = profile.partnerCode
     ? `${siteConfig.url}/?ref=${encodeURIComponent(profile.partnerCode)}`
     : null;
@@ -93,6 +98,9 @@ function toSelfView(profile: {
     bankDetailsUpdatedAtIso: profile.bankDetailsUpdatedAt
       ? profile.bankDetailsUpdatedAt.toISOString()
       : null,
+    statusReason: latest.reason,
+    statusReasonAction: latest.action,
+    statusReasonAtIso: latest.atIso,
   };
 }
 
@@ -114,7 +122,6 @@ function computePayoutEligibility(
     postalCode: string | null;
     country: string | null;
     iban: string | null;
-    accountHolderName: string | null;
   },
   stats: PartnerDashboardStats,
   hasActivePayout: boolean,
@@ -125,8 +132,8 @@ function computePayoutEligibility(
   if (!profile.fiscalVerifiedAt) {
     return { canRequestPayout: false, payoutBlockReason: 'Identità fiscale non ancora verificata.' };
   }
-  if (!profile.iban || !profile.accountHolderName) {
-    return { canRequestPayout: false, payoutBlockReason: 'Dati bancari incompleti (IBAN e intestatario).' };
+  if (!profile.iban) {
+    return { canRequestPayout: false, payoutBlockReason: 'Dati bancari incompleti: manca l\u2019IBAN.' };
   }
   const dataComplete =
     Boolean(profile.address && profile.city && profile.province && profile.postalCode && profile.country) &&
@@ -168,6 +175,30 @@ export async function getMyPartnerView(): Promise<PartnerDashboardView> {
   try {
     const profile = await prisma.partnerProfile.findUnique({ where: { userEmail: email } });
     if (!profile) return empty;
+    // Motivazione dell'ultima decisione di stato, mostrata SOLO all'interessato
+    // per gli stati che la richiedono (rifiuto, sospensione, esclusione).
+    let latest: { reason: string | null; action: string | null; atIso: string | null } = {
+      reason: null,
+      action: null,
+      atIso: null,
+    };
+    if (profile.status === 'RIFIUTATO' || profile.status === 'SOSPESO' || profile.status === 'BANNATO') {
+      const decision = await prisma.partnerDecision.findFirst({
+        where: {
+          partnerId: profile.id,
+          action: { in: ['REJECTED', 'SUSPENDED', 'BANNED'] },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { reason: true, action: true, createdAt: true },
+      });
+      if (decision) {
+        latest = {
+          reason: decision.reason,
+          action: decision.action,
+          atIso: decision.createdAt.toISOString(),
+        };
+      }
+    }
     let stats = EMPTY_PARTNER_STATS;
     let commissionHistory: PartnerDashboardView['commissionHistory'] = [];
     let payoutHistory: PartnerDashboardView['payoutHistory'] = [];
@@ -189,7 +220,7 @@ export async function getMyPartnerView(): Promise<PartnerDashboardView> {
       : computePayoutEligibility(profile, stats, hasActivePayout);
     return {
       hasProfile: true,
-      self: toSelfView(profile),
+      self: toSelfView(profile, latest),
       stats,
       commissionHistory,
       payoutHistory,
@@ -232,8 +263,8 @@ export async function requestPartnerPayout(input: {
     if (!profile.fiscalVerifiedAt) {
       return { ok: false, error: 'Identità fiscale non ancora verificata.' };
     }
-    if (!profile.iban || !profile.accountHolderName) {
-      return { ok: false, error: 'Dati bancari incompleti (IBAN e intestatario).' };
+    if (!profile.iban) {
+      return { ok: false, error: 'Dati bancari incompleti: manca l\u2019IBAN.' };
     }
 
     const result = await prisma.$transaction(async (tx): Promise<PartnerActionResult> => {
@@ -247,7 +278,8 @@ export async function requestPartnerPayout(input: {
           status: true,
           fiscalVerifiedAt: true,
           iban: true,
-          accountHolderName: true,
+          firstName: true,
+          lastName: true,
           address: true,
           city: true,
           province: true,
@@ -264,8 +296,14 @@ export async function requestPartnerPayout(input: {
       if (!current.fiscalVerifiedAt) {
         return { ok: false, error: 'Identità fiscale non ancora verificata.' };
       }
-      if (!current.iban || !current.accountHolderName) {
-        return { ok: false, error: 'Dati bancari incompleti (IBAN e intestatario).' };
+      if (!current.iban) {
+        return { ok: false, error: 'Dati bancari incompleti: manca l\u2019IBAN.' };
+      }
+      // Il beneficiario del bonifico è SEMPRE derivato dall'identità verificata
+      // del titolare: nessun beneficiario terzo, nessun valore dal client.
+      const beneficiary = partnerBeneficiaryName(current.firstName, current.lastName);
+      if (!beneficiary) {
+        return { ok: false, error: 'Identità del titolare incompleta.' };
       }
       const addressComplete =
         Boolean(current.address && current.city && current.province && current.postalCode && current.country) &&
@@ -298,7 +336,7 @@ export async function requestPartnerPayout(input: {
           currency: 'EUR',
           status: 'REQUESTED',
           ibanSnapshot: current.iban,
-          accountHolderSnapshot: current.accountHolderName,
+          accountHolderSnapshot: beneficiary,
           note: `Condizioni di liquidazione accettate (${PARTNER_PAYOUT_CONDITIONS_VERSION}).`,
         },
         select: { id: true },
@@ -360,7 +398,7 @@ export async function submitPartnerApplication(
 
   const residence = normalizeCountryCode(input.fiscalResidenceCountry);
   if (!residence) {
-    return { ok: false, error: 'Indica il Paese di residenza fiscale (codice di 2 lettere).' };
+    return { ok: false, error: 'Indica il Paese di residenza fiscale.' };
   }
   // Il programma supporta attualmente solo residenti fiscali italiani: nessuna
   // ammissione automatica di identità fiscali estere non ancora supportate.
@@ -371,43 +409,49 @@ export async function submitPartnerApplication(
     };
   }
 
-  const fiscalCode = normalizeFiscalCode(input.fiscalCode);
-  if (residence === 'IT' && !fiscalCode) {
-    return {
-      ok: false,
-      error: 'Il codice fiscale è obbligatorio per i residenti fiscali in Italia.',
-    };
-  }
-  if (input.fiscalCode && !fiscalCode) {
-    return { ok: false, error: 'Codice fiscale non valido.' };
-  }
-
-  const vatNumber = normalizeVatNumber(input.vatNumber, residence);
-  if (input.vatNumber && !vatNumber) {
-    return { ok: false, error: 'Partita IVA non valida.' };
-  }
-
   try {
     const existing = await prisma.partnerProfile.findUnique({
       where: { userEmail: email },
-      select: { id: true, status: true },
+      select: { id: true, status: true, fiscalCode: true, vatNumber: true },
     });
     if (existing && existing.status !== 'RIFIUTATO') {
       return { ok: false, error: 'Esiste già una richiesta o un profilo Partner attivo.' };
     }
 
+    // Codice fiscale: obbligatorio per residenti in Italia. In caso di
+    // ripresentazione dopo un rifiuto, il campo lasciato vuoto conserva il
+    // valore già registrato (nessun dato perso).
+    const fiscalInputProvided =
+      typeof input.fiscalCode === 'string' && input.fiscalCode.trim().length > 0;
+    const normalizedFiscalInput = fiscalInputProvided ? normalizeFiscalCode(input.fiscalCode) : null;
+    if (fiscalInputProvided && !normalizedFiscalInput) {
+      return { ok: false, error: 'Il codice fiscale inserito non è valido.' };
+    }
+    const nextFiscalCode = fiscalInputProvided ? normalizedFiscalInput : (existing?.fiscalCode ?? null);
+    if (!nextFiscalCode) {
+      return { ok: false, error: 'Il codice fiscale è obbligatorio.' };
+    }
+    const nextFiscalCanonical = canonicalFiscalCode(nextFiscalCode);
+
+    const vatInputProvided =
+      typeof input.vatNumber === 'string' && input.vatNumber.trim().length > 0;
+    const normalizedVatInput = vatInputProvided ? normalizeVatNumber(input.vatNumber, residence) : null;
+    if (vatInputProvided && !normalizedVatInput) {
+      return { ok: false, error: 'La partita IVA inserita non è valida.' };
+    }
+    const nextVatNumber = vatInputProvided ? normalizedVatInput : (existing?.vatNumber ?? null);
+
     // Anti-elusione: gli identificativi fiscali di un partner escluso restano
-    // conservati e impediscono nuove adesioni con la stessa identità fiscale.
-    const normalizedFiscal = fiscalCode ?? null;
-    const normalizedVat = vatNumber ?? null;
-    if (normalizedFiscal || normalizedVat) {
+    // conservati e impediscono nuove adesioni con la stessa identità fiscale,
+    // anche in varianti di omocodia (chiave canonica).
+    if (nextFiscalCanonical || nextVatNumber) {
       const bannedMatch = await prisma.partnerProfile.findFirst({
         where: {
           status: 'BANNATO',
           userEmail: { not: email },
           OR: [
-            ...(normalizedFiscal ? [{ fiscalCodeNormalized: normalizedFiscal }] : []),
-            ...(normalizedVat ? [{ vatNumberNormalized: normalizedVat }] : []),
+            ...(nextFiscalCanonical ? [{ fiscalCodeNormalized: nextFiscalCanonical }] : []),
+            ...(nextVatNumber ? [{ vatNumberNormalized: nextVatNumber }] : []),
           ],
         },
         select: { id: true },
@@ -429,10 +473,10 @@ export async function submitPartnerApplication(
       email,
       adultConfirmed: true,
       fiscalResidenceCountry: residence,
-      fiscalCode: fiscalCode ?? null,
-      fiscalCodeNormalized: fiscalCode ?? null,
-      vatNumber: vatNumber ?? null,
-      vatNumberNormalized: vatNumber ?? null,
+      fiscalCode: nextFiscalCode,
+      fiscalCodeNormalized: nextFiscalCanonical,
+      vatNumber: nextVatNumber,
+      vatNumberNormalized: nextVatNumber,
       regolamentoVersion: PARTNER_REGOLAMENTO_VERSION,
       regolamentoAcceptedAt: now,
       address: normalizeOptionalText(input.address),
@@ -447,23 +491,41 @@ export async function submitPartnerApplication(
       suspendedAt: null,
       bannedAt: null,
       fiscalVerifiedAt: null,
+      // Beneficiario sempre derivato dall'identità del titolare.
+      accountHolderName: partnerBeneficiaryName(firstName, lastName),
     };
 
-    await prisma.$transaction(async (tx) => {
-      const profile = existing
-        ? await tx.partnerProfile.update({ where: { id: existing.id }, data })
-        : await tx.partnerProfile.create({ data: { userEmail: email, ...data } });
-      await tx.partnerDecision.create({
-        data: {
-          partnerId: profile.id,
-          action: 'SUBMITTED',
-          previousStatus: existing?.status ?? null,
-          newStatus: 'PENDING',
-          reason: 'Richiesta di adesione inviata dal partner.',
-          adminEmail: email,
-        },
-      });
-    });
+    const outcome = await prisma.$transaction(
+      async (tx): Promise<{ ok: false; error: string } | { ok: true }> => {
+        // Lock transazionale per-partner: impedisce richieste duplicate o
+        // concorrenti (doppio invio in parallelo) sullo stesso profilo.
+        if (existing) {
+          await lockPartnerTx(tx, existing.id);
+          const fresh = await tx.partnerProfile.findUnique({
+            where: { id: existing.id },
+            select: { status: true },
+          });
+          if (!fresh || fresh.status !== 'RIFIUTATO') {
+            return { ok: false, error: 'Esiste già una richiesta o un profilo Partner attivo.' };
+          }
+        }
+        const profile = existing
+          ? await tx.partnerProfile.update({ where: { id: existing.id }, data })
+          : await tx.partnerProfile.create({ data: { userEmail: email, ...data } });
+        await tx.partnerDecision.create({
+          data: {
+            partnerId: profile.id,
+            action: 'SUBMITTED',
+            previousStatus: existing?.status ?? null,
+            newStatus: 'PENDING',
+            reason: 'Richiesta di adesione inviata dal partner.',
+            adminEmail: email,
+          },
+        });
+        return { ok: true };
+      },
+    );
+    if (!outcome.ok) return outcome;
 
     revalidatePath('/area-membri/partner');
     return { ok: true, message: 'Richiesta inviata. Sarà verificata manualmente dall\u2019amministratore.' };
@@ -494,53 +556,61 @@ export async function updateMyPartnerDetails(
       return { ok: false, error: 'Il profilo non consente modifiche in questo stato.' };
     }
 
-    const fiscalInputProvided = input.fiscalCode !== undefined;
-    const vatInputProvided = input.vatNumber !== undefined;
+    // Nome e cognome: modificabili. Un campo vuoto conserva il valore registrato.
+    const firstNameProvided =
+      typeof input.firstName === 'string' && input.firstName.trim().length > 0;
+    const lastNameProvided = typeof input.lastName === 'string' && input.lastName.trim().length > 0;
+    const nextFirstNameRaw = firstNameProvided ? normalizePersonName(input.firstName) : profile.firstName;
+    const nextLastNameRaw = lastNameProvided ? normalizePersonName(input.lastName) : profile.lastName;
+    if (firstNameProvided && !nextFirstNameRaw) return { ok: false, error: 'Il nome non è valido.' };
+    if (lastNameProvided && !nextLastNameRaw) return { ok: false, error: 'Il cognome non è valido.' };
+    const nextFirstName = nextFirstNameRaw ?? profile.firstName;
+    const nextLastName = nextLastNameRaw ?? profile.lastName;
+    const identityChanged =
+      nextFirstName !== profile.firstName || nextLastName !== profile.lastName;
 
+    // Identificativi fiscali: un campo vuoto conserva il valore già registrato.
+    const fiscalInputProvided =
+      typeof input.fiscalCode === 'string' && input.fiscalCode.trim().length > 0;
     const nextFiscalCode = fiscalInputProvided
       ? normalizeFiscalCode(input.fiscalCode)
       : profile.fiscalCode;
-    if (profile.fiscalResidenceCountry === 'IT' && fiscalInputProvided && !nextFiscalCode) {
-      return {
-        ok: false,
-        error: 'Il codice fiscale è obbligatorio e deve essere valido per i residenti in Italia.',
-      };
+    if (fiscalInputProvided && !nextFiscalCode) {
+      return { ok: false, error: 'Il codice fiscale inserito non è valido.' };
     }
-    if (fiscalInputProvided && input.fiscalCode && !nextFiscalCode) {
-      return { ok: false, error: 'Codice fiscale non valido.' };
-    }
+    const nextFiscalCanonical = canonicalFiscalCode(nextFiscalCode);
 
+    const vatInputProvided =
+      typeof input.vatNumber === 'string' && input.vatNumber.trim().length > 0;
     const nextVatNumber = vatInputProvided
       ? normalizeVatNumber(input.vatNumber, profile.fiscalResidenceCountry)
       : profile.vatNumber;
-    if (vatInputProvided && input.vatNumber && !nextVatNumber) {
-      return { ok: false, error: 'Partita IVA non valida.' };
+    if (vatInputProvided && !nextVatNumber) {
+      return { ok: false, error: 'La partita IVA inserita non è valida.' };
     }
 
     const fiscalChanged =
-      (fiscalInputProvided && (nextFiscalCode ?? null) !== profile.fiscalCode) ||
-      (vatInputProvided && (nextVatNumber ?? null) !== profile.vatNumber);
+      nextFiscalCode !== profile.fiscalCode || nextVatNumber !== profile.vatNumber;
 
-    const nextIban = input.iban !== undefined ? normalizeIban(input.iban) : profile.iban;
-    if (input.iban !== undefined && input.iban && !nextIban) {
-      return { ok: false, error: 'IBAN non valido.' };
+    // IBAN: campo vuoto conserva il valore già registrato.
+    const ibanProvided = typeof input.iban === 'string' && input.iban.trim().length > 0;
+    const nextIban = ibanProvided ? normalizeIban(input.iban) : profile.iban;
+    if (ibanProvided && !nextIban) {
+      return { ok: false, error: "L'IBAN inserito non è valido." };
     }
-
-    const bankChanged =
-      (input.iban !== undefined && (nextIban ?? null) !== profile.iban) ||
-      (input.accountHolderName !== undefined &&
-        normalizeOptionalText(input.accountHolderName) !== profile.accountHolderName);
+    const bankChanged = nextIban !== profile.iban;
 
     const now = new Date();
     const blocked = await prisma.$transaction(async (tx): Promise<boolean> => {
       await lockPartnerTx(tx, profile.id);
 
       // Anti-elusione: la modifica degli identificativi fiscali non deve
-      // consentire di assumere l'identità di un profilo escluso (BANNATO).
+      // consentire di assumere l'identità di un profilo escluso (BANNATO),
+      // anche in varianti di omocodia (chiave canonica).
       if (fiscalChanged) {
         const bannedMatch = await findBannedIdentifierTx(tx, {
           selfId: profile.id,
-          fiscalCodeNormalized: nextFiscalCode ?? null,
+          fiscalCodeNormalized: nextFiscalCanonical,
           vatNumberNormalized: nextVatNumber ?? null,
         });
         if (bannedMatch) return true;
@@ -549,6 +619,13 @@ export async function updateMyPartnerDetails(
       await tx.partnerProfile.update({
         where: { id: profile.id },
         data: {
+          firstName: identityChanged ? nextFirstName : undefined,
+          lastName: identityChanged ? nextLastName : undefined,
+          // Il beneficiario del bonifico coincide sempre con il titolare:
+          // viene riscritto ogni volta che cambia l'identità effettiva.
+          accountHolderName: identityChanged
+            ? partnerBeneficiaryName(nextFirstName, nextLastName)
+            : undefined,
           address: input.address !== undefined ? normalizeOptionalText(input.address) : undefined,
           streetNumber:
             input.streetNumber !== undefined
@@ -561,34 +638,34 @@ export async function updateMyPartnerDetails(
             input.postalCode !== undefined ? normalizeOptionalText(input.postalCode, 16) : undefined,
           country: input.country !== undefined ? normalizeOptionalText(input.country, 120) : undefined,
           fiscalCode: fiscalInputProvided ? nextFiscalCode ?? null : undefined,
-          fiscalCodeNormalized: fiscalInputProvided ? nextFiscalCode ?? null : undefined,
+          fiscalCodeNormalized: fiscalInputProvided ? nextFiscalCanonical : undefined,
           vatNumber: vatInputProvided ? nextVatNumber ?? null : undefined,
           vatNumberNormalized: vatInputProvided ? nextVatNumber ?? null : undefined,
-          iban: input.iban !== undefined ? nextIban ?? null : undefined,
-          accountHolderName:
-            input.accountHolderName !== undefined
-              ? normalizeOptionalText(input.accountHolderName)
-              : undefined,
+          iban: ibanProvided ? nextIban ?? null : undefined,
           bankDetailsUpdatedAt: bankChanged ? now : undefined,
-          fiscalVerifiedAt: fiscalChanged ? null : undefined,
+          // La modifica dell'identità effettiva o degli identificativi fiscali
+          // invalida la verifica amministrativa: nuove attribuzioni e
+          // liquidazioni restano bloccate fino a una nuova verifica.
+          fiscalVerifiedAt: identityChanged || fiscalChanged ? null : undefined,
         },
       });
-      if (fiscalChanged) {
+      if (identityChanged || fiscalChanged) {
         await tx.partnerDecision.create({
           data: {
             partnerId: profile.id,
             action: 'IDENTITY_RECHECK',
             previousStatus: profile.status,
             newStatus: profile.status,
-            reason: 'Modifica degli identificativi fiscali: nuova verifica richiesta.',
+            reason: identityChanged
+              ? 'Modifica dell\u2019identità effettiva: nuova verifica richiesta.'
+              : 'Modifica degli identificativi fiscali: nuova verifica richiesta.',
             adminEmail: email,
           },
         });
       }
-      // Una modifica dei dati bancari o fiscali invalida le verifiche delle
-      // richieste di liquidazione ancora aperte: l'amministratore deve
-      // ri-verificare prima del bonifico.
-      if (fiscalChanged || bankChanged) {
+      // Una modifica dell'identità, dei dati fiscali o bancari invalida le
+      // verifiche delle richieste di liquidazione ancora aperte.
+      if (identityChanged || fiscalChanged || bankChanged) {
         await tx.partnerPayout.updateMany({
           where: { partnerId: profile.id, status: { in: ['REQUESTED', 'PROCESSING'] } },
           data: { verificationRequired: true },

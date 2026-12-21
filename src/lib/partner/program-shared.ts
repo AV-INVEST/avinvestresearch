@@ -23,12 +23,24 @@ export const PARTNER_PROGRAM_STATUS_LABELS: Record<PartnerProgramStatus, string>
 
 export const PARTNER_PROGRAM_STATUS_DESCRIPTIONS: Record<PartnerProgramStatus, string> = {
   IN_ARRIVO:
-    'Le nuove adesioni restano bloccate lato server. La pagina pubblica e il Regolamento sono visibili.',
-  ATTIVO:
-    'Adesioni e attribuzioni abilitate, subordinatamente ai controlli di capacità lato server.',
+    'Le nuove adesioni non sono ancora aperte. La pagina pubblica e il Regolamento restano consultabili.',
+  ATTIVO: 'Il Programma Partner è attivo.',
   SOSPESO:
     'Nuove adesioni e attribuzioni disabilitate. Storico e saldi preesistenti preservati: nessuna cancellazione automatica.',
 };
+
+/** Etichetta pubblica quando le iscrizioni sono effettivamente aperte. */
+export const PARTNER_SIGNUP_OPEN_LABEL = 'Iscrizioni aperte';
+export const PARTNER_SIGNUP_OPEN_DESCRIPTION =
+  'Puoi richiedere l\u2019adesione al Programma Partner: la domanda verrà verificata manualmente.';
+
+/**
+ * Paesi di residenza fiscale realmente supportati dal programma. Attualmente è
+ * ammessa la sola Italia: nessun partner estero viene abilitato.
+ */
+export const PARTNER_SUPPORTED_COUNTRIES: readonly { code: string; label: string }[] = [
+  { code: 'IT', label: 'Italia' },
+] as const;
 
 /** Valore di default applicato quando la riga di configurazione non esiste. */
 export const PARTNER_PROGRAM_DEFAULT_STATUS: PartnerProgramStatus = 'IN_ARRIVO';
@@ -125,6 +137,14 @@ export function maskSecret(value: string | null | undefined, visible = 4): strin
 }
 
 /**
+ * Beneficiario del bonifico derivato dall'identità verificata: deve coincidere
+ * con la persona fisica titolare del profilo. Non è modificabile dal client.
+ */
+export function partnerBeneficiaryName(firstName: string, lastName: string): string {
+  return `${firstName} ${lastName}`.trim();
+}
+
+/**
  * Restituisce un messaggio d'errore non rivelatore di dettagli tecnici interni
  * (es. errori Prisma/DB, nomi di colonne, vincoli). In presenza di messaggi
  * tecnici viene restituito il messaggio generico di fallback.
@@ -193,6 +213,12 @@ export interface PartnerSelfView {
   approvedAtIso: string | null;
   statusUpdatedAtIso: string;
   bankDetailsUpdatedAtIso: string | null;
+  /** Motivazione dell'ultima decisione di stato (rifiuto/sospensione/esclusione). */
+  statusReason: string | null;
+  /** Azione della decisione che ha motivato lo stato corrente. */
+  statusReasonAction: string | null;
+  /** Data della decisione che ha motivato lo stato corrente. */
+  statusReasonAtIso: string | null;
 }
 
 export interface PartnerCommissionHistoryItem {
@@ -375,6 +401,8 @@ export interface PartnerApplicationInput {
 }
 
 export interface PartnerDetailsInput {
+  firstName?: string | null;
+  lastName?: string | null;
   address?: string | null;
   streetNumber?: string | null;
   city?: string | null;
@@ -384,5 +412,4 @@ export interface PartnerDetailsInput {
   fiscalCode?: string | null;
   vatNumber?: string | null;
   iban?: string | null;
-  accountHolderName?: string | null;
 }
