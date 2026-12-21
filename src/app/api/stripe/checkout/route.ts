@@ -9,6 +9,7 @@ import {
 } from '@/lib/stripe/course-bundle';
 import { loadActiveManualGrantsStrict } from '@/lib/entitlements-grants';
 import { normalizeEmail } from '@/lib/stripe/normalize';
+import { resolvePartnerReferralFromCookies } from '@/lib/partner/attribution';
 import { siteConfig } from '@/config/siteConfig';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 import Stripe from 'stripe';
@@ -455,6 +456,15 @@ async function handleCheckoutInternal(req: Request): Promise<Response> {
     user_email: userEmail,
     billing_mode: isSubscription ? 'subscription' : 'one_time',
   };
+  // Riferimento Partner determinato e validato lato server PRIMA della creazione
+  // della sessione: nessuna fiducia nel client. Un errore del sottosistema
+  // Partner non compromette mai il checkout (fail-open sul pagamento).
+  const partnerRef = await resolvePartnerReferralFromCookies().catch(() => null);
+  if (partnerRef) {
+    commonMetadata.partner_id = partnerRef.partnerId;
+    commonMetadata.partner_code = partnerRef.partnerCode;
+    commonMetadata.partner_ref_at = partnerRef.referredAt.toISOString();
+  }
   if (DIGITAL_CONSENT_SLUGS.has(resolved.slug) && consentTermsVersion && consentDigitalWithdrawalVersion && consentAcceptedAt) {
     commonMetadata.consent_terms_v = consentTermsVersion;
     commonMetadata.consent_digital_withdrawal_v = consentDigitalWithdrawalVersion;
@@ -488,6 +498,13 @@ async function handleCheckoutInternal(req: Request): Promise<Response> {
           metadata: {
             product_slug: resolved.slug,
             user_email: userEmail,
+            ...(partnerRef
+              ? {
+                  partner_id: partnerRef.partnerId,
+                  partner_code: partnerRef.partnerCode,
+                  partner_ref_at: partnerRef.referredAt.toISOString(),
+                }
+              : {}),
             ...(consentTermsVersion && consentAcceptedAt
               ? {
                   consent_terms_v: consentTermsVersion,

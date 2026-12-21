@@ -6,6 +6,7 @@ import { getStripeClient } from '@/lib/stripe/client';
 import { getLiveEventPriceId } from '@/lib/stripe/live-event-pricing';
 import { upsertPendingLiveEventTicket } from '@/lib/stripe/live-event-sync';
 import { normalizeEmail } from '@/lib/stripe/normalize';
+import { resolvePartnerReferralFromCookies } from '@/lib/partner/attribution';
 import { siteConfig } from '@/config/siteConfig';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 import {
@@ -282,6 +283,9 @@ async function handle(req: Request): Promise<Response> {
   const cancelUrl = new URL('/eventi', baseUrl);
   cancelUrl.searchParams.set('checkout', 'cancelled');
 
+  // Riferimento Partner validato lato server PRIMA della creazione della sessione.
+  const partnerRef = await resolvePartnerReferralFromCookies().catch(() => null);
+
   let outcome: CheckoutOutcome;
   try {
     // Lock consultivo transazionale PostgreSQL su (utente, evento): serializza i
@@ -346,6 +350,13 @@ async function handle(req: Request): Promise<Response> {
                 user_email: userEmail,
                 consent_terms_v: consentTermsVersion,
                 consent_at: consentAcceptedAt.toISOString(),
+                ...(partnerRef
+                  ? {
+                      partner_id: partnerRef.partnerId,
+                      partner_code: partnerRef.partnerCode,
+                      partner_ref_at: partnerRef.referredAt.toISOString(),
+                    }
+                  : {}),
               },
               success_url: successUrl.toString() + '&session_id={CHECKOUT_SESSION_ID}',
               cancel_url: cancelUrl.toString(),

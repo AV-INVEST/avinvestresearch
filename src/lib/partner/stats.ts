@@ -20,6 +20,7 @@ export const EMPTY_PARTNER_STATS: PartnerDashboardStats = {
   availableCommissionCents: 0,
   pendingCommissionCents: 0,
   paidCommissionCents: 0,
+  reversedCommissionCents: 0,
   currency: DEFAULT_CURRENCY,
 };
 
@@ -36,44 +37,53 @@ export interface PartnerStatsBundle {
  */
 export async function loadPartnerStatsBundle(partnerId: string): Promise<PartnerStatsBundle> {
   try {
-    const [salesAgg, commissionGroups, commissionRows, payoutRows] = await Promise.all([
-      prisma.partnerAttribution.aggregate({
-        where: { partnerId, status: 'VALID' },
-        _sum: { saleAmountCents: true },
-        _count: { _all: true },
-      }),
-      prisma.partnerCommissionEntry.groupBy({
-        by: ['state'],
-        where: { partnerId },
-        _sum: { amountCents: true },
-      }),
-      prisma.partnerCommissionEntry.findMany({
-        where: { partnerId },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-        select: { id: true, state: true, amountCents: true, currency: true, reason: true, createdAt: true },
-      }),
-      prisma.partnerPayout.findMany({
-        where: { partnerId },
-        orderBy: { requestedAt: 'desc' },
-        take: 50,
-        select: { id: true, status: true, amountCents: true, currency: true, requestedAt: true },
-      }),
-    ]);
+    const [salesAgg, validCount, commissionGroups, commissionRows, payoutRows, reversalAgg] =
+      await Promise.all([
+        prisma.partnerAttribution.aggregate({
+          where: { partnerId },
+          _sum: { saleAmountCents: true, reversedCents: true },
+        }),
+        prisma.partnerAttribution.count({ where: { partnerId, status: 'VALID' } }),
+        prisma.partnerCommissionEntry.groupBy({
+          by: ['state'],
+          where: { partnerId },
+          _sum: { amountCents: true },
+        }),
+        prisma.partnerCommissionEntry.findMany({
+          where: { partnerId },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          select: { id: true, state: true, amountCents: true, currency: true, reason: true, createdAt: true },
+        }),
+        prisma.partnerPayout.findMany({
+          where: { partnerId },
+          orderBy: { requestedAt: 'desc' },
+          take: 50,
+          select: { id: true, status: true, amountCents: true, currency: true, requestedAt: true },
+        }),
+        prisma.partnerCommissionEntry.aggregate({
+          where: { partnerId, kind: 'REVERSAL' },
+          _sum: { amountCents: true },
+        }),
+      ]);
 
     const sumFor = (state: 'AVAILABLE' | 'PENDING' | 'PAID' | 'REVERSED') => {
       const found = commissionGroups.find((g) => g.state === state);
       return found?._sum.amountCents ?? 0;
     };
 
-    const volumeCents = salesAgg._sum.saleAmountCents ?? 0;
+    // Volume netto = importo originario meno le rettifiche (rimborsi/contestazioni).
+    const grossCents = salesAgg._sum.saleAmountCents ?? 0;
+    const reversedCents = salesAgg._sum.reversedCents ?? 0;
+    const volumeCents = Math.max(grossCents - reversedCents, 0);
     const stats: PartnerDashboardStats = {
-      validSalesCount: salesAgg._count._all ?? 0,
+      validSalesCount: validCount ?? 0,
       validSalesVolumeCents: volumeCents,
       points: partnerPointsFromVolumeCents(volumeCents),
       availableCommissionCents: sumFor('AVAILABLE'),
       pendingCommissionCents: sumFor('PENDING'),
       paidCommissionCents: sumFor('PAID'),
+      reversedCommissionCents: reversalAgg._sum.amountCents ?? 0,
       currency: DEFAULT_CURRENCY,
     };
 

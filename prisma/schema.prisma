@@ -448,6 +448,25 @@ enum PartnerAttributionStatus {
   REVERSED
 }
 
+/// Tipo di origine di una vendita attribuita: identificativo NON ambiguo tra
+/// tipi di transazione differenti (FASE 3).
+enum PartnerAttributionSource {
+  PURCHASE
+  LIVE_EVENT_TICKET
+  SUBSCRIPTION_FIRST_PAYMENT
+}
+
+/// Tipo di voce del registro commissioni (FASE 3). Ogni voce è firmata:
+/// positiva = maturato, negativa = storno/rettifica/spesa. Le riserve di payout
+/// sono registrate in doppia scrittura (AVAILABLE negativa + PENDING positiva).
+enum PartnerCommissionEntryKind {
+  ACCRUAL
+  REVERSAL
+  RESERVE
+  UNRESERVE
+  SETTLE
+}
+
 /// Stato di una voce del registro commissioni.
 enum PartnerCommissionState {
   AVAILABLE
@@ -520,6 +539,8 @@ model PartnerProfile {
   bannedAt        DateTime?
   /// Data di verifica amministrativa dell'identità fiscale.
   fiscalVerifiedAt DateTime?
+  /// Amministratore che ha eseguito l'ultima verifica/ri-verifica dell'identità.
+  fiscalVerifiedBy String?  @db.VarChar(255)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -553,41 +574,69 @@ model PartnerDecision {
   @@index([adminEmail, createdAt])
 }
 
-/// Vendita attribuita al partner. Popolata nella FASE 3: nessun dato inventato qui.
-/// `purchaseId` è univoco: nessun doppio conteggio della stessa vendita.
+/// Vendita attribuita al partner (FASE 3). Nessun dato inventato.
+/// `saleId` è univoco e include il namespace del tipo di origine: nessun doppio
+/// conteggio e nessuna ambiguità tra Purchase, biglietti evento e abbonamenti.
 model PartnerAttribution {
   id              String                   @id @default(cuid())
   partnerId       String
-  purchaseId      String                   @unique @db.VarChar(255)
+  /// Identificativo univoco della vendita con namespace di origine
+  /// (es. `purchase:<id>`, `live-event:<id>`, `subscription-first:<id>`).
+  saleId          String                   @unique @db.VarChar(255)
+  sourceType      PartnerAttributionSource
   productSlug     String                   @db.VarChar(64)
-  /// Importo della vendita in centesimi interi (rappresentazione esatta).
+  /// Importo effettivamente pagato in centesimi interi.
   saleAmountCents Int
-  /// Commissione maturata in centesimi interi.
+  /// Base commissionabile al netto di sconti e rimborsi (centesimi interi).
+  baseCents       Int
+  /// Quota di base già rettificata da rimborsi/contestazioni (per il netto).
+  reversedCents   Int                      @default(0)
+  /// Aliquota applicata in basis points (1000 = 10%).
+  commissionRateBps Int
+  /// Commissione riconosciuta in centesimi interi.
   commissionCents Int
   currency        String                   @default("EUR") @db.VarChar(8)
   status          PartnerAttributionStatus @default(VALID)
-  attributedAt    DateTime                 @default(now())
-  createdAt       DateTime                 @default(now())
 
-  partner    PartnerProfile          @relation(fields: [partnerId], references: [id], onDelete: Cascade)
-  commission PartnerCommissionEntry?
+  // Identificativi Stripe pertinenti alla transazione (tracciabilità).
+  stripeCheckoutSessionId String? @db.VarChar(255)
+  stripePaymentIntentId   String? @db.VarChar(255)
+  stripeSubscriptionId    String? @db.VarChar(255)
+  stripeInvoiceId         String? @db.VarChar(255)
+
+  /// Timestamp del click sul referral (`/?ref=CODICE`), se disponibile.
+  referredAt   DateTime?
+  attributedAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  partner PartnerProfile          @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  entries PartnerCommissionEntry[]
 
   @@index([partnerId, attributedAt])
   @@index([partnerId, status])
+  @@index([partnerId, sourceType])
+  @@index([stripePaymentIntentId])
+  @@index([stripeSubscriptionId])
 }
 
 /// Registro commissioni (ledger append-only). I saldi sono ricostruiti da qui.
+/// `idempotencyKey` è univoca: accrediti e rettifiche multiple della stessa
+/// vendita restano idempotenti e tracciabili. Lo storico non viene mai cancellato.
 model PartnerCommissionEntry {
-  id            String                @id @default(cuid())
+  id            String                    @id @default(cuid())
   partnerId     String
-  attributionId String?               @unique
+  attributionId String?
   payoutId      String?
-  state         PartnerCommissionState @default(AVAILABLE)
+  kind          PartnerCommissionEntryKind @default(ACCRUAL)
+  state         PartnerCommissionState    @default(AVAILABLE)
   /// Importo in centesimi interi: positivo = maturato, negativo = storno.
   amountCents   Int
-  currency      String                @default("EUR") @db.VarChar(8)
-  reason        String?               @db.VarChar(255)
-  createdAt     DateTime              @default(now())
+  currency      String                    @default("EUR") @db.VarChar(8)
+  /// Chiave di idempotenza univoca della voce (identificativo della rettifica).
+  idempotencyKey String                   @unique @db.VarChar(255)
+  reason        String?                   @db.VarChar(255)
+  createdAt     DateTime                  @default(now())
 
   partner     PartnerProfile       @relation(fields: [partnerId], references: [id], onDelete: Cascade)
   attribution PartnerAttribution?  @relation(fields: [attributionId], references: [id], onDelete: SetNull)
@@ -595,6 +644,8 @@ model PartnerCommissionEntry {
 
   @@index([partnerId, state])
   @@index([partnerId, createdAt])
+  @@index([attributionId])
+  @@index([payoutId])
 }
 
 /// Richiesta di liquidazione (payout manuale via bonifico). FASE 3 operativa.
@@ -604,14 +655,33 @@ model PartnerPayout {
   amountCents  Int
   currency     String              @default("EUR") @db.VarChar(8)
   status       PartnerPayoutStatus @default(REQUESTED)
-  /// Istantanea dei dati bancari al momento della richiesta.
+  /// Istantanea dei dati bancari al momento della richiesta (non modificabile
+  /// retroattivamente quando il partner aggiorna il profilo).
   ibanSnapshot          String? @db.VarChar(34)
   accountHolderSnapshot String? @db.VarChar(255)
+
   requestedAt  DateTime            @default(now())
-  processedAt  DateTime?
-  processedBy  String?             @db.VarChar(255)
-  reference    String?             @db.VarChar(255)
-  note         String?             @db.Text
+
+  // Presa in carico da parte dell'amministratore.
+  takenBy      String?             @db.VarChar(255)
+  takenAt      DateTime?
+
+  // Rifiuto motivato.
+  rejectedBy      String?          @db.VarChar(255)
+  rejectedAt      DateTime?
+  rejectionReason String?          @db.Text
+
+  // Bonifico manuale effettivamente eseguito (registrazione amministrativa).
+  processedAt     DateTime?
+  processedBy     String?          @db.VarChar(255)
+  confirmedBy     String?          @db.VarChar(255)
+  bankTransferDate DateTime?
+  reference       String?          @db.VarChar(255)
+  note            String?          @db.Text
+
+  /// Rettifiche sopraggiunte durante l'elaborazione: richiede verifica admin.
+  verificationRequired Boolean       @default(false)
+
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
 
@@ -620,4 +690,28 @@ model PartnerPayout {
 
   @@index([partnerId, status])
   @@index([partnerId, requestedAt])
+  @@index([status, requestedAt])
+}
+
+/// Stato di un lavoro della coda persistente del sottosistema Partner.
+enum PartnerJobStatus {
+  PENDING
+  DONE
+  FAILED
+}
+
+/// Coda persistente di lavori del sottosistema Partner (attribuzioni/rettifiche
+/// fallite). Garantisce elaborazione idempotente e recuperabile senza perdere
+/// definitivamente eventi economici e senza bloccare i flussi Stripe.
+model PartnerJob {
+  id        String           @id @default(cuid())
+  kind      String           @db.VarChar(48)
+  status    PartnerJobStatus @default(PENDING)
+  payload   Json
+  attempts  Int              @default(0)
+  lastError String?          @db.Text
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([status, createdAt])
 }

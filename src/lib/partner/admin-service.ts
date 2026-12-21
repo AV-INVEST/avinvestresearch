@@ -7,8 +7,12 @@ import { normalizeEmail } from '@/lib/stripe/normalize';
 import { requireAdmin } from '@/lib/admin/course-admin';
 import { generatePartnerCodeCandidate } from '@/lib/partner/code';
 import { loadPartnerStatsBundle } from '@/lib/partner/stats';
+import { releasePayoutLedger, settlePayoutLedger } from '@/lib/partner/attribution';
 import {
   PARTNER_ADMIN_DECISION_ACTIONS,
+  PARTNER_ADMIN_PAYOUT_ACTIONS,
+  maskSecret,
+  safePartnerErrorMessage,
   type PartnerActionResult,
   type PartnerAdminCounters,
   type PartnerAdminDecision,
@@ -16,6 +20,9 @@ import {
   type PartnerAdminDetail,
   type PartnerAdminListResult,
   type PartnerAdminListRow,
+  type PartnerAdminPayoutAction,
+  type PartnerAdminPayoutListResult,
+  type PartnerAdminPayoutRow,
   type PartnerStatus,
 } from '@/lib/partner/program-shared';
 import type { PartnerDecisionAction } from '@prisma/client';
@@ -117,7 +124,7 @@ export async function adminListPartners(rawQuery: string): Promise<PartnerAdminL
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'Errore durante il caricamento dell\u2019elenco.',
+      error: safePartnerErrorMessage(err, 'Errore durante il caricamento dell\u2019elenco.'),
       rows: [],
       counters: EMPTY_COUNTERS,
     };
@@ -177,7 +184,7 @@ export async function adminGetPartnerDetail(
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'Errore durante il caricamento del dettaglio.',
+      error: safePartnerErrorMessage(err, 'Errore durante il caricamento del dettaglio.'),
     };
   }
 }
@@ -189,7 +196,10 @@ interface TransitionRule {
   requireReason: boolean;
 }
 
-const TRANSITIONS: Record<PartnerAdminDecision, TransitionRule> = {
+/** Azioni che determinano un cambio di stato (esclusa la ri-verifica identità). */
+type StandardDecision = Exclude<PartnerAdminDecision, 'RECHECK_IDENTITY'>;
+
+const TRANSITIONS: Record<StandardDecision, TransitionRule> = {
   APPROVE: { from: ['PENDING', 'RIFIUTATO'], to: 'ATTIVO', action: 'APPROVED', requireReason: false },
   REJECT: { from: ['PENDING'], to: 'RIFIUTATO', action: 'REJECTED', requireReason: true },
   SUSPEND: { from: ['ATTIVO'], to: 'SOSPESO', action: 'SUSPENDED', requireReason: true },
@@ -215,15 +225,59 @@ export async function adminDecidePartner(input: {
   if (!PARTNER_ADMIN_DECISION_ACTIONS.includes(action)) {
     return { ok: false, error: 'Azione non valida.' };
   }
-  const rule = TRANSITIONS[action];
 
   const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  const adminEmail = normalizeEmail((await auth().catch(() => null))?.user?.email) ?? 'admin';
+  const now = new Date();
+
+  // Ri-verifica identità: azione dedicata che NON cambia lo stato del profilo,
+  // ma conferma nuovamente la verifica fiscale (es. dopo modifica degli
+  // identificativi fiscali del partner).
+  if (action === 'RECHECK_IDENTITY') {
+    try {
+      const profile = await prisma.partnerProfile.findUnique({
+        where: { id: partnerId },
+        select: { id: true, status: true },
+      });
+      if (!profile) return { ok: false, error: 'Partner non trovato.' };
+      if (profile.status === 'BANNATO' || profile.status === 'RIFIUTATO') {
+        return { ok: false, error: 'Transizione non consentita dallo stato attuale.' };
+      }
+      await prisma.$transaction(async (tx) => {
+        await tx.partnerProfile.update({
+          where: { id: partnerId },
+          data: { fiscalVerifiedAt: now },
+        });
+        await tx.partnerDecision.create({
+          data: {
+            partnerId,
+            action: 'IDENTITY_RECHECK',
+            previousStatus: profile.status,
+            newStatus: profile.status,
+            reason:
+              reason.length > 0
+                ? reason
+                : 'Ri-verifica dell\u2019identità fiscale eseguita dall\u2019amministratore.',
+            adminEmail,
+          },
+        });
+      });
+      revalidatePath('/admin/partner');
+      revalidatePath('/area-membri/partner');
+      return { ok: true, message: 'Identità fiscale ri-verificata.' };
+    } catch (err) {
+      return {
+        ok: false,
+        error: safePartnerErrorMessage(err, 'Errore durante la ri-verifica dell\u2019identità.'),
+      };
+    }
+  }
+
+  const rule = TRANSITIONS[action];
+
   if (rule.requireReason && reason.length < 3) {
     return { ok: false, error: 'La motivazione è obbligatoria per questa azione.' };
   }
-
-  const adminEmail = normalizeEmail((await auth().catch(() => null))?.user?.email) ?? 'admin';
-  const now = new Date();
 
   try {
     const profile = await prisma.partnerProfile.findUnique({
@@ -291,7 +345,220 @@ export async function adminDecidePartner(input: {
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'Errore durante l\u2019azione amministrativa.',
+      error: safePartnerErrorMessage(err, 'Errore durante l\u2019azione amministrativa.'),
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Liquidazioni (bonifico manuale gestito dall'amministratore)
+// ---------------------------------------------------------------------------
+
+const PAYOUT_LIST_SELECT = {
+  id: true,
+  partnerId: true,
+  amountCents: true,
+  currency: true,
+  status: true,
+  requestedAt: true,
+  verificationRequired: true,
+  ibanSnapshot: true,
+  accountHolderSnapshot: true,
+  reference: true,
+  bankTransferDate: true,
+  rejectionReason: true,
+  partner: { select: { firstName: true, lastName: true, email: true } },
+} as const;
+
+type PayoutListRecord = {
+  id: string;
+  partnerId: string;
+  amountCents: number;
+  currency: string;
+  status: PartnerAdminPayoutRow['status'];
+  requestedAt: Date;
+  verificationRequired: boolean;
+  ibanSnapshot: string | null;
+  accountHolderSnapshot: string | null;
+  reference: string | null;
+  bankTransferDate: Date | null;
+  rejectionReason: string | null;
+  partner: { firstName: string; lastName: string; email: string };
+};
+
+function toPayoutRow(p: PayoutListRecord): PartnerAdminPayoutRow {
+  return {
+    id: p.id,
+    partnerId: p.partnerId,
+    partnerName: `${p.partner.firstName} ${p.partner.lastName}`.trim(),
+    partnerEmail: p.partner.email,
+    amountCents: p.amountCents,
+    currency: p.currency,
+    status: p.status,
+    requestedAtIso: p.requestedAt.toISOString(),
+    verificationRequired: p.verificationRequired,
+    ibanMasked: maskSecret(p.ibanSnapshot),
+    accountHolder: p.accountHolderSnapshot,
+    reference: p.reference,
+    bankTransferDateIso: p.bankTransferDate ? p.bankTransferDate.toISOString() : null,
+    rejectionReason: p.rejectionReason,
+  };
+}
+
+/** Elenco richieste di liquidazione (solo admin), con ricerca per partner. */
+export async function adminListPayouts(rawQuery: string): Promise<PartnerAdminPayoutListResult> {
+  const guard = await requireAdmin();
+  if (!guard.ok) return { ok: false, error: guard.error, rows: [] };
+
+  const query = typeof rawQuery === 'string' ? rawQuery.trim() : '';
+
+  try {
+    const records = await prisma.partnerPayout.findMany({
+      where: query
+        ? {
+            partner: {
+              OR: [
+                { firstName: { contains: query, mode: 'insensitive' as const } },
+                { lastName: { contains: query, mode: 'insensitive' as const } },
+                { email: { contains: query, mode: 'insensitive' as const } },
+                { partnerCode: { contains: query.toUpperCase(), mode: 'insensitive' as const } },
+              ],
+            },
+          }
+        : {},
+      orderBy: [{ requestedAt: 'desc' }],
+      take: 200,
+      select: PAYOUT_LIST_SELECT,
+    });
+    return { ok: true, rows: records.map(toPayoutRow) };
+  } catch (err) {
+    return {
+      ok: false,
+      error: safePartnerErrorMessage(err, 'Errore durante il caricamento delle liquidazioni.'),
+      rows: [],
+    };
+  }
+}
+
+/**
+ * Azione amministrativa su una richiesta di liquidazione. Il bonifico è
+ * MANUALE: l'amministratore registra l'avvenuto pagamento con un riferimento.
+ * Le transizioni sono atomiche (lock sul payout) e tracciate. Nessun importo
+ * viene modificato: la richiesta libera o consolida esclusivamente la somma
+ * già riservata.
+ */
+export async function adminActOnPayout(input: {
+  payoutId: string;
+  action: PartnerAdminPayoutAction;
+  reason?: string | null;
+  reference?: string | null;
+  bankTransferDate?: string | null;
+}): Promise<PartnerActionResult> {
+  const guard = await requireAdmin();
+  if (!guard.ok) return { ok: false, error: guard.error };
+
+  const { payoutId, action } = input;
+  if (!PARTNER_ADMIN_PAYOUT_ACTIONS.includes(action)) {
+    return { ok: false, error: 'Azione non valida.' };
+  }
+  if (typeof payoutId !== 'string' || payoutId.length === 0) {
+    return { ok: false, error: 'Id non valido.' };
+  }
+
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  const reference = typeof input.reference === 'string' ? input.reference.trim() : '';
+  if (action === 'REJECT' && reason.length < 3) {
+    return { ok: false, error: 'La motivazione è obbligatoria per il rifiuto.' };
+  }
+  if (action === 'MARK_PAID' && reference.length === 0) {
+    return { ok: false, error: 'Il riferimento del bonifico è obbligatorio per la liquidazione.' };
+  }
+  let bankTransferDate: Date | null = null;
+  if (typeof input.bankTransferDate === 'string' && input.bankTransferDate.length > 0) {
+    const t = new Date(input.bankTransferDate);
+    if (!Number.isNaN(t.getTime())) bankTransferDate = t;
+  }
+
+  const adminEmail = normalizeEmail((await auth().catch(() => null))?.user?.email) ?? 'admin';
+  const now = new Date();
+
+  try {
+    const result = await prisma.$transaction(async (tx): Promise<PartnerActionResult> => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${'partner_payout'}), hashtext(${payoutId}))::text AS lock_acquired`;
+
+      const payout = await tx.partnerPayout.findUnique({
+        where: { id: payoutId },
+        select: { id: true, partnerId: true, amountCents: true, currency: true, status: true },
+      });
+      if (!payout) return { ok: false, error: 'Richiesta di liquidazione non trovata.' };
+
+      if (action === 'TAKE') {
+        if (payout.status !== 'REQUESTED') {
+          return { ok: false, error: 'La richiesta non è nello stato richiesto.' };
+        }
+        await tx.partnerPayout.update({
+          where: { id: payoutId },
+          data: { status: 'PROCESSING', takenBy: adminEmail, takenAt: now },
+        });
+        return { ok: true, message: 'Richiesta presa in carico.' };
+      }
+
+      if (action === 'REJECT') {
+        if (payout.status !== 'REQUESTED' && payout.status !== 'PROCESSING') {
+          return { ok: false, error: 'La richiesta non può essere rifiutata in questo stato.' };
+        }
+        await tx.partnerPayout.update({
+          where: { id: payoutId },
+          data: {
+            status: 'REJECTED',
+            rejectedBy: adminEmail,
+            rejectedAt: now,
+            rejectionReason: reason,
+          },
+        });
+        await releasePayoutLedger(tx, {
+          partnerId: payout.partnerId,
+          payoutId: payout.id,
+          amountCents: payout.amountCents,
+          currency: payout.currency,
+        });
+        return { ok: true, message: 'Richiesta rifiutata: importo liberato.' };
+      }
+
+      // MARK_PAID: richiede presa in carico e riferimento del bonifico.
+      if (payout.status !== 'PROCESSING') {
+        return { ok: false, error: 'Prendere in carico la richiesta prima di registrare il bonifico.' };
+      }
+      await tx.partnerPayout.update({
+        where: { id: payoutId },
+        data: {
+          status: 'PAID',
+          processedAt: now,
+          processedBy: adminEmail,
+          confirmedBy: adminEmail,
+          reference,
+          bankTransferDate: bankTransferDate ?? now,
+          note: reason.length > 0 ? reason : undefined,
+        },
+      });
+      await settlePayoutLedger(tx, {
+        partnerId: payout.partnerId,
+        payoutId: payout.id,
+        amountCents: payout.amountCents,
+        currency: payout.currency,
+      });
+      return { ok: true, message: 'Bonifico registrato.' };
+    });
+
+    if (result.ok) {
+      revalidatePath('/admin/partner');
+      revalidatePath('/area-membri/partner');
+    }
+    return result;
+  } catch (err) {
+    return {
+      ok: false,
+      error: safePartnerErrorMessage(err, 'Errore durante l\u2019azione sulla liquidazione.'),
     };
   }
 }

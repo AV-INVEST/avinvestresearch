@@ -9,6 +9,7 @@ import { CookieProvider } from '@/components/cookie/CookieConsentContext';
 import FooterManagerBridge from '@/components/cookie/FooterManagerBridge';
 import SessionProvider from '@/components/auth/SessionProvider';
 import StructuredDataGlobal from '@/components/seo/StructuredDataGlobal';
+import PartnerRefCapture from '@/components/partner/PartnerRefCapture';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -110,6 +111,7 @@ export default function RootLayout({
             <CookieConsent />
             <FooterManagerBridge />
             <StructuredDataGlobal />
+            <PartnerRefCapture />
             <Footer />
           </CookieProvider>
         </SessionProvider>

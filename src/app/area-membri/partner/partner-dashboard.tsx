@@ -23,6 +23,7 @@ import {
 import {
   PARTNER_PAYOUT_THRESHOLD_CENTS,
   PARTNER_PAYOUT_THRESHOLD_EUR,
+  PARTNER_PAYOUT_CONDITIONS_VERSION,
   PARTNER_POINTS_EUR_PER_POINT,
   PARTNER_PROGRAM_STATUS_LABELS,
   PARTNER_REGOLAMENTO_VERSION,
@@ -33,7 +34,7 @@ import {
   type PartnerDetailsInput,
   type PartnerStatus,
 } from '@/lib/partner/program-shared';
-import { submitPartnerApplication, updateMyPartnerDetails } from '@/lib/partner/partner-service';
+import { submitPartnerApplication, updateMyPartnerDetails, requestPartnerPayout } from '@/lib/partner/partner-service';
 
 const STATUS_ACCENT: Record<PartnerStatus, string> = {
   PENDING: 'border-av-yellow-deep/50 text-av-yellow',
@@ -367,6 +368,57 @@ function StatCard({ Icon, label, value }: { Icon: typeof Coins; label: string; v
   );
 }
 
+function PayoutRequestPanel({ view }: { view: PartnerDashboardView }) {
+  const [accepted, setAccepted] = useState(false);
+  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function submit() {
+    if (pending || !accepted) return;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await requestPartnerPayout({ conditionsAccepted: accepted });
+      setFeedback({ kind: res.ok ? 'ok' : 'error', text: res.message ?? res.error ?? '' });
+    });
+  }
+
+  if (!view.canRequestPayout) {
+    return (
+      <p className="mt-2 text-xs text-av-muted">
+        {view.payoutBlockReason ?? 'Il payout si richiede al raggiungimento della soglia minima.'}
+      </p>
+    );
+  }
+
+  return (
+    <div className="mt-4 space-y-3">
+      <label className="flex items-start gap-2.5 text-xs text-av-muted">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 rounded border-av-line bg-av-bg-2/60 accent-av-green"
+          checked={accepted}
+          onChange={(e) => setAccepted(e.target.checked)}
+        />
+        <span>
+          Accetto le condizioni di liquidazione (versione {PARTNER_PAYOUT_CONDITIONS_VERSION}): il
+          bonifico è erogato manualmente dall&apos;amministratore ed è riferito all&apos;intero saldo
+          disponibile.
+        </span>
+      </label>
+      <button
+        type="button"
+        onClick={submit}
+        disabled={pending || !accepted}
+        className="btn-primary w-full justify-center gap-2 shadow-glow-green-sm disabled:cursor-not-allowed sm:w-auto"
+      >
+        {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Banknote className="h-4 w-4" />}
+        Richiedi liquidazione
+      </button>
+      <Feedback result={feedback} />
+    </div>
+  );
+}
+
 export default function PartnerDashboard({ view }: { view: PartnerDashboardView }) {
   const { self, stats } = view;
 
@@ -490,9 +542,10 @@ export default function PartnerDashboard({ view }: { view: PartnerDashboardView 
         </div>
         <p className="mt-2 text-xs text-av-muted">
           {reachable
-            ? 'Soglia raggiunta: potrai richiedere il payout tramite i canali indicati nella Fase operativa.'
+            ? 'Nessun tetto massimo alle commissioni: l’intero saldo disponibile può essere richiesto in liquidazione.'
             : 'Il payout si richiede al raggiungimento della soglia minima. Nessun tetto massimo alle commissioni.'}
         </p>
+        <PayoutRequestPanel view={view} />
       </div>
 
       {/* Storico */}

@@ -5,6 +5,7 @@ import {
   BadgeEuro,
   Ban,
   Clock,
+  Coins,
   FileText,
   Gift,
   Link2,
@@ -72,7 +73,7 @@ const highlights: Array<{ Icon: typeof Gift; title: string; text: string }> = [
 const limits: Array<{ Icon: typeof Ban; text: string }> = [
   { Icon: TrendingUp, text: 'Nessuna promessa di guadagno garantito o di risultati economici.' },
   { Icon: Ban, text: 'Gli acquisti effettuati su Amazon sono esclusi dal programma.' },
-  { Icon: Ban, text: 'Nessun programma punti, nessun premio, nessun livello e nessun bonus.' },
+  { Icon: Coins, text: 'Punti informativi cumulativi: nessun premio, livello o bonus con effetti economici.' },
 ];
 
 export default async function PartnerPage() {

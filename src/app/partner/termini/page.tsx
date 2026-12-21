@@ -1,11 +1,11 @@
 import LegalLayout from '@/components/legal/LegalLayout';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { AlertTriangle } from 'lucide-react';
 import { siteConfig } from '@/config/siteConfig';
 import {
   PARTNER_COMMISSION_PERCENT,
   PARTNER_PAYOUT_THRESHOLD_EUR,
+  PARTNER_POINTS_EUR_PER_POINT,
 } from '@/lib/partner/program-shared';
 
 export const metadata: Metadata = {
@@ -20,18 +20,6 @@ export const metadata: Metadata = {
   },
 };
 
-function LegalNote({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="not-prose my-4 flex items-start gap-3 rounded-2xl border border-av-yellow-deep/40 bg-av-yellow/[0.06] p-4 text-sm leading-relaxed text-av-yellow/90">
-      <AlertTriangle className="mt-0.5 h-4 w-4 flex-none text-av-yellow" aria-hidden="true" />
-      <div className="min-w-0">
-        <p className="font-semibold text-av-yellow">Clausola da validare professionalmente</p>
-        <div className="mt-1">{children}</div>
-      </div>
-    </div>
-  );
-}
-
 export default function PartnerTerminiPage() {
   return (
     <LegalLayout
@@ -40,7 +28,7 @@ export default function PartnerTerminiPage() {
     >
       <section>
         <h2 className="font-display text-xl font-semibold text-white sm:text-2xl">
-          1. Oggetto del Regolamento e avviso preliminare
+          1. Oggetto del Regolamento
         </h2>
         <p>
           Il presente Regolamento (il &ldquo;Regolamento&rdquo;) disciplina la partecipazione al
@@ -50,19 +38,11 @@ export default function PartnerTerminiPage() {
           caso di contrasto, il presente Regolamento prevale limitatamente agli aspetti del
           Programma Partner.
         </p>
-        <LegalNote>
-          <p>
-            Il presente Regolamento &egrave; redatto per descrivere il Programma Partner in modo
-            trasparente, ma <strong className="text-av-yellow">deve essere sottoposto a
-            validazione da un professionista abilitato</strong> (consulente legale e fiscale) prima
-            dell&apos;apertura effettiva delle iscrizioni. In particolare devono essere verificati:
-            il trattamento fiscale e contributivo delle commissioni maturate, la gestione dei
-            compensi al di sotto della soglia, i rapporti con partner privi di partita IVA o di
-            regime fiscale autonomo, e la corretta qualificazione del rapporto tra Gestore e
-            partner. Nessuna clausola del presente documento intende escludere o limitare diritti
-            inderogabili previsti dalla legge applicabile.
-          </p>
-        </LegalNote>
+        <p className="mt-2">
+          Il Regolamento descrive in modo completo e definitivo il funzionamento del Programma
+          Partner: adesione, commissioni, punti informativi, liquidazioni e prevenzione frodi.
+          Restano ferme tutte le tutele inderogabili previste dalla legge applicabile.
+        </p>
       </section>
 
       <section>
@@ -103,34 +83,34 @@ export default function PartnerTerminiPage() {
 
       <section>
         <h2 className="font-display text-xl font-semibold text-white sm:text-2xl">
-          4. Commissioni, maturazione e soglia di {PARTNER_PAYOUT_THRESHOLD_EUR} €
+          4. Commissioni, punti informativi e soglia di {PARTNER_PAYOUT_THRESHOLD_EUR} €
         </h2>
         <p>
           Al partner &egrave; riconosciuta una commissione pari al{' '}
           <strong className="text-white">{PARTNER_COMMISSION_PERCENT}%</strong> sulle vendite
           valide dei prodotti idonei venduti direttamente sul Sito, attribuite al link personale
           del partner. Sono esclusi gli acquisti effettuati su Amazon e su piattaforme di terze
-          parti. Non sono previsti programmi punti, premi, livelli o bonus.
+          parti.
+        </p>
+        <p className="mt-2">
+          Il partner matura inoltre <strong className="text-white">punti informativi</strong> in
+          ragione di 1 punto ogni <strong className="text-white">{PARTNER_POINTS_EUR_PER_POINT} €</strong>{' '}
+          di vendite valide. I punti sono puramente informativi e di progresso: non costituiscono
+          valuta, non sono convertibili in denaro e non generano alcun diritto a premi o pagamenti
+          aggiuntivi rispetto alle commissioni. Non sono previsti livelli con effetti economici n&eacute;
+          bonus.
         </p>
         <p className="mt-2">
           La commissione matura solo a fronte di una vendita valida, ossia di un acquisto
           effettivamente pagato, non rimborsato, non annullato, non contestato e non riferibile a
           condotte vietate. Le vendite non valide non generano maturato. Il maturato &egrave;
           cumulativo e il payout pu&ograve; essere richiesto al raggiungimento della soglia minima
-          di <strong className="text-white">{PARTNER_PAYOUT_THRESHOLD_EUR} €</strong>. Il Gestore
-          pu&ograve; modificare l&apos;aliquota di commissione, i prodotti idonei e la soglia per
-          il futuro, con effetto sulle vendite successive alla comunicazione della modifica, fermo
-          restando il maturato gi&agrave; consolidato.
+          di <strong className="text-white">{PARTNER_PAYOUT_THRESHOLD_EUR} €</strong>. Non &egrave;
+          previsto alcun tetto massimo alle commissioni maturabili. Il Gestore pu&ograve; modificare
+          l&apos;aliquota di commissione, i prodotti idonei e la soglia per il futuro, con effetto
+          sulle vendite successive alla comunicazione della modifica, fermo restando il maturato
+          gi&agrave; consolidato.
         </p>
-        <LegalNote>
-          <p>
-            Vanno definite in sede di validazione professionale: la qualificazione fiscale delle
-            commissioni, l&apos;eventuale trattamento IVA, gli obblighi di documentazione e la
-            disciplina dei compensi maturati e non ancora erogati, compresi i compensi inferiori
-            alla soglia. Il Gestore non garantisce alcun guadagno e non promette risultati
-            economici.
-          </p>
-        </LegalNote>
       </section>
 
       <section>
@@ -145,18 +125,11 @@ export default function PartnerTerminiPage() {
         </p>
         <p className="mt-2">
           Per procedere al pagamento il partner deve fornire la documentazione fiscale richiesta
-          dalla legge e dal Gestore. In assenza di tale documentazione il pagamento non pu&ograve;
-          essere eseguito.
+          dalla legge e dal Gestore e disporre di una verifica dell&apos;identit&agrave; fiscale
+          valida. In assenza di tale documentazione o di verifica fiscale valida il pagamento
+          non pu&ograve; essere eseguito. I compensi maturati e non ancora erogati, compresi quelli inferiori alla soglia,
+          restano registrati e riconosciuti al partner secondo il presente Regolamento.
         </p>
-        <LegalNote>
-          <p>
-            Deve essere verificato con un professionista abilitato il trattamento dei partner
-            <strong className="text-av-yellow"> privi di partita IVA</strong> o di posizione
-            fiscale autonoma, la corretta modalit&agrave; di documentazione dei compensi, gli
-            obblighi di ritenuta o contributivi eventualmente applicabili e le soglie di esenzione.
-            La formulazione definitiva di questa clausola &egrave; subordinata a tale verifica.
-          </p>
-        </LegalNote>
       </section>
 
       <section>

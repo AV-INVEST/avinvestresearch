@@ -301,6 +301,8 @@ export default function PrivacyPage() {
             - Abilitazione manuale dell&apos;accesso ai prodotti una tantum da parte dell&apos;amministratore, previa verifica del pagamento oppure a titolo gratuito (omaggio), e relativa registrazione di audit.
             <br />
             - Supporto tecnico e rispondenza a richieste strettamente connesse al servizio acquistato o sottoscritto.
+            <br />
+            - Gestione della partecipazione al Programma Partner: verifica dei requisiti di adesione, gestione del profilo partner, attribuzione delle vendite, calcolo di commissioni e punti informativi, gestione delle richieste di liquidazione e dei relativi pagamenti, nonch&eacute; prevenzione di frodi, abusi ed elusione dei controlli.
           </li>
           <li>
             <strong className="text-white">B. Adempimento di obblighi legali (art. 6.1.c GDPR)</strong>
@@ -389,6 +391,17 @@ export default function PrivacyPage() {
             conservati per il tempo necessario a evadere la richiesta e,
             successivamente, per il periodo richiesto da obblighi di legge o
             tutela dei diritti del Titolare.
+          </li>
+          <li>
+            <strong className="text-white">Dati del Programma Partner</strong>:
+            i dati di adesione, i dati identificativi e fiscali, i dati bancari
+            forniti per le liquidazioni, le attribuzioni delle vendite, le
+            commissioni e i punti informativi sono conservati per la gestione
+            del programma e, successivamente, per i termini obbligatori di legge
+            (in particolare per la conservazione contabile e fiscale dei
+            pagamenti effettuati). Particolari categorie di dati identificativi
+            dei partner esclusi possono essere conservate in forma protetta per
+            la prevenzione di frodi, abusi ed elusione dei controlli.
           </li>
           <li>
             <strong className="text-white">Prenotazioni Calendly</strong>:

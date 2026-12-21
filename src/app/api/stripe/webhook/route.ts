@@ -18,8 +18,39 @@ import {
 import type { PurchaseStatus } from '@prisma/client';
 import { normalizeEmail } from '@/lib/stripe/normalize';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
+import {
+  partnerAttributePurchase,
+  partnerAttributeLiveEvent,
+  partnerAttributeSubscriptionFirstPayment,
+  partnerHandleChargeRefund,
+  partnerHandleDisputeCreated,
+  partnerHandleDisputeClosed,
+} from '@/lib/partner/stripe-hooks';
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * Aggancia il sottosistema Partner a una sessione di checkout confermata.
+ * Ogni hook è "safe" e non solleva eccezioni: un errore del Programma Partner
+ * non deve mai compromettere acquisti, accessi o fatturazione.
+ */
+async function runPartnerSessionHooks(session: Stripe.Checkout.Session): Promise<void> {
+  try {
+    if (sessionLiveEventId(session)) {
+      await partnerAttributeLiveEvent(session);
+      return;
+    }
+    const billingModeRaw = session.metadata?.billing_mode;
+    const isSubscription = session.mode === 'subscription' || billingModeRaw === 'subscription';
+    if (isSubscription) {
+      await partnerAttributeSubscriptionFirstPayment(session);
+    } else {
+      await partnerAttributePurchase(session);
+    }
+  } catch (err) {
+    console.error('[stripe:webhook] partner hooks failed', session.id, err);
+  }
+}
 
 /** Namespace dei lock consultivi per la deduplicazione dei webhook. */
 const WEBHOOK_LOCK_NAMESPACE = 'stripe_webhook_event';
@@ -237,11 +268,13 @@ export async function POST(req: Request): Promise<Response> {
           case 'checkout.session.completed': {
             const session = event.data.object as Stripe.Checkout.Session;
             await handleCheckoutSessionCompleted(stripe, session);
+            await runPartnerSessionHooks(session);
             break;
           }
           case 'checkout.session.async_payment_succeeded': {
             const session = event.data.object as Stripe.Checkout.Session;
             await handleAsyncPaymentSucceeded(stripe, session);
+            await runPartnerSessionHooks(session);
             break;
           }
           case 'checkout.session.async_payment_failed': {
@@ -259,6 +292,18 @@ export async function POST(req: Request): Promise<Response> {
             await applyChargeRefund(charge);
             // Rimborsi relativi a biglietti evento (PaymentIntent non presente in Purchase).
             await applyLiveEventChargeRefund(charge);
+            // Rettifica delle commissioni Partner maturate su una vendita rimborsata.
+            await partnerHandleChargeRefund(charge);
+            break;
+          }
+          case 'charge.dispute.created': {
+            const dispute = event.data.object as Stripe.Dispute;
+            await partnerHandleDisputeCreated(dispute);
+            break;
+          }
+          case 'charge.dispute.closed': {
+            const dispute = event.data.object as Stripe.Dispute;
+            await partnerHandleDisputeClosed(dispute);
             break;
           }
           case 'customer.subscription.created':

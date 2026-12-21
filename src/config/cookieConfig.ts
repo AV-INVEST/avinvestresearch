@@ -23,6 +23,16 @@ export const cookieTable: CookieTableEntry[] = [
     expiry: '12 mesi',
     type: 'localStorage',
   },
+  {
+    name: 'av-partner-ref',
+    category: 'marketing',
+    provider: 'avinvestresearch.com (primo partito)',
+    purpose:
+      'Memorizza, solo con consenso, il codice di referral Partner ricevuto tramite il parametro ?ref= per attribuire correttamente una eventuale futura adesione/vendita. Nessun servizio esterno.',
+    storage: 'first_party',
+    expiry: '30 giorni',
+    type: 'cookie',
+  },
 ];
 
 export const cookieCategories: Array<{

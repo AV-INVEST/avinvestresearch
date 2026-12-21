@@ -45,6 +45,15 @@ export const PARTNER_POINTS_EUR_PER_POINT = 10;
 export const PARTNER_REGOLAMENTO_VERSION = '2026-12-22';
 
 /**
+ * Chiave del riferimento referral persistito first-party (solo con consenso):
+ * `{ code, ts }`. Nessun servizio esterno, nessun fingerprinting.
+ */
+export const PARTNER_REFERRAL_COOKIE_KEY = 'av-partner-ref';
+
+/** Versione delle condizioni di liquidazione accettate dal partner. */
+export const PARTNER_PAYOUT_CONDITIONS_VERSION = '2026-12-22';
+
+/**
  * Gate di capacità del sistema di iscrizione/attribuzione.
  *
  * Resta `false` finché le fasi successive (attribuzione vendite, calcolo
@@ -107,6 +116,20 @@ export function maskSecret(value: string | null | undefined, visible = 4): strin
   const clean = value.replace(/\s+/g, '');
   if (clean.length <= visible) return '•'.repeat(clean.length);
   return '•'.repeat(Math.max(clean.length - visible, 0)) + clean.slice(-visible);
+}
+
+/**
+ * Restituisce un messaggio d'errore non rivelatore di dettagli tecnici interni
+ * (es. errori Prisma/DB, nomi di colonne, vincoli). In presenza di messaggi
+ * tecnici viene restituito il messaggio generico di fallback.
+ */
+export function safePartnerErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) {
+    const technical =
+      /\bprisma\b|P\d{4}|constraint|unique|foreign key|\bSQL\b|\bcolumn\b|\brelation\b|invalid `|\bstack\b/i;
+    if (!technical.test(err.message) && err.message.length <= 200) return err.message;
+  }
+  return fallback;
 }
 
 export interface PartnerProgramActionResult {
@@ -181,11 +204,17 @@ export interface PartnerPayoutHistoryItem {
 
 export interface PartnerDashboardStats {
   validSalesCount: number;
+  /** Volume di vendite valide al netto delle rettifiche (centesimi). */
   validSalesVolumeCents: number;
   points: number;
+  /** Saldo disponibile liquidabile (al netto degli importi già riservati). */
   availableCommissionCents: number;
+  /** Importo riservato in attesa di bonifico. */
   pendingCommissionCents: number;
+  /** Totale effettivamente liquidato. */
   paidCommissionCents: number;
+  /** Rettifiche/debiti residui (negativo = debito da compensare). */
+  reversedCommissionCents: number;
   currency: string;
 }
 
@@ -199,6 +228,10 @@ export interface PartnerDashboardView {
   canApply: boolean;
   /** Stato corrente del Programma Partner (per messaggi dinamici). */
   programStatus: PartnerProgramStatus;
+  /** Indica se è possibile richiedere ora una liquidazione. */
+  canRequestPayout: boolean;
+  /** Motivo per cui la liquidazione non è disponibile (se bloccata). */
+  payoutBlockReason: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -211,9 +244,37 @@ export const PARTNER_ADMIN_DECISION_ACTIONS = [
   'SUSPEND',
   'REACTIVATE',
   'BAN',
+  'RECHECK_IDENTITY',
 ] as const;
 
 export type PartnerAdminDecision = (typeof PARTNER_ADMIN_DECISION_ACTIONS)[number];
+
+export const PARTNER_ADMIN_PAYOUT_ACTIONS = ['TAKE', 'REJECT', 'MARK_PAID'] as const;
+
+export type PartnerAdminPayoutAction = (typeof PARTNER_ADMIN_PAYOUT_ACTIONS)[number];
+
+export interface PartnerAdminPayoutRow {
+  id: string;
+  partnerId: string;
+  partnerName: string;
+  partnerEmail: string;
+  amountCents: number;
+  currency: string;
+  status: 'REQUESTED' | 'PROCESSING' | 'PAID' | 'REJECTED';
+  requestedAtIso: string;
+  verificationRequired: boolean;
+  ibanMasked: string | null;
+  accountHolder: string | null;
+  reference: string | null;
+  bankTransferDateIso: string | null;
+  rejectionReason: string | null;
+}
+
+export interface PartnerAdminPayoutListResult {
+  ok: boolean;
+  error?: string;
+  rows: PartnerAdminPayoutRow[];
+}
 
 export interface PartnerAdminCounters {
   PENDING: number;
