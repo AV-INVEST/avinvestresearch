@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Mail, Linkedin, Instagram, Cookie, ChevronDown } from 'lucide-react';
 import { siteConfig } from '@/config/siteConfig';
@@ -18,6 +18,14 @@ const legalLinks = [
 ];
 
 export default function Footer() {
+  const navDetailsRef = useRef<HTMLDetailsElement>(null);
+  const legalDetailsRef = useRef<HTMLDetailsElement>(null);
+
+  const closeMobileAccordions = () => {
+    if (navDetailsRef.current) navDetailsRef.current.open = false;
+    if (legalDetailsRef.current) legalDetailsRef.current.open = false;
+  };
+
   const socials: Array<
     | {
         href: string;
@@ -161,7 +169,7 @@ export default function Footer() {
 
           <div className="lg:hidden">
             <div className="space-y-2.5">
-              <details className="group overflow-hidden rounded-xl border border-av-line bg-av-surface/40">
+              <details ref={navDetailsRef} className="group overflow-hidden rounded-xl border border-av-line bg-av-surface/40">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
                   <span className="text-xs font-semibold uppercase tracking-[0.18em] text-av-green">
                     Navigazione
@@ -171,7 +179,10 @@ export default function Footer() {
                     className="h-4 w-4 flex-none text-av-muted transition-transform group-open:rotate-180"
                   />
                 </summary>
-                <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5 px-4 pb-4">
+                <ul
+                  onClick={closeMobileAccordions}
+                  className="grid grid-cols-2 gap-x-4 gap-y-2.5 px-4 pb-4"
+                >
                   {siteConfig.navigation.map((item) => (
                     <li key={item.href}>
                       <Link href={item.href} className="link-underline text-sm">
@@ -185,7 +196,7 @@ export default function Footer() {
                 </ul>
               </details>
 
-              <details className="group overflow-hidden rounded-xl border border-av-line bg-av-surface/40">
+              <details ref={legalDetailsRef} className="group overflow-hidden rounded-xl border border-av-line bg-av-surface/40">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
                   <span className="text-xs font-semibold uppercase tracking-[0.18em] text-av-green">
                     Legale
@@ -195,7 +206,7 @@ export default function Footer() {
                     className="h-4 w-4 flex-none text-av-muted transition-transform group-open:rotate-180"
                   />
                 </summary>
-                <ul className="grid gap-2.5 px-4 pb-4">
+                <ul onClick={closeMobileAccordions} className="grid gap-2.5 px-4 pb-4">
                   {legalLinks.map((link) => (
                     <li key={link.href} className="break-words">
                       <Link href={link.href} className="link-underline text-sm">

@@ -275,6 +275,14 @@ function ApplicationForm({ view }: { view?: PartnerDashboardView }) {
         </span>
       </label>
 
+      <p className="mt-2 text-xs leading-relaxed text-av-muted">
+        I tuoi dati personali saranno trattati secondo quanto previsto dalla{' '}
+        <Link href="/privacy" className="link-underline text-av-green" target="_blank">
+          Privacy Policy
+        </Link>
+        .
+      </p>
+
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-av-muted">
           I dati bancari e di residenza si possono completare anche dopo l&apos;approvazione.
