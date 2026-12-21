@@ -11,13 +11,13 @@ import {
   ShieldCheck,
   Sparkles,
   TrendingUp,
-  UserCheck,
 } from 'lucide-react';
 import GlassCard from '@/components/ui/GlassCard';
 import { getPartnerProgramStatus } from '@/lib/partner/program';
 import {
   PARTNER_COMMISSION_PERCENT,
   PARTNER_PAYOUT_THRESHOLD_EUR,
+  PARTNER_PROGRAM_STATUS_DESCRIPTIONS,
   PARTNER_PROGRAM_STATUS_LABELS,
   isPartnerSignupEnabled,
 } from '@/lib/partner/program-shared';
@@ -48,9 +48,9 @@ const highlights: Array<{ Icon: typeof Gift; title: string; text: string }> = [
     text: 'Sulle vendite valide dei prodotti idonei venduti direttamente sul sito, tramite il tuo link personale.',
   },
   {
-    Icon: UserCheck,
-    title: 'Nessun compenso fisso',
-    text: 'Nessuno stipendio, nessun minimo garantito e nessun obbligo di vendita.',
+    Icon: TrendingUp,
+    title: 'Commissioni senza limiti',
+    text: 'Nessun tetto massimo alle commissioni maturabili sulle vendite valide.',
   },
   {
     Icon: Link2,
@@ -77,8 +77,8 @@ const limits: Array<{ Icon: typeof Ban; text: string }> = [
 
 export default async function PartnerPage() {
   const status = await getPartnerProgramStatus();
-  // In FASE 1 il sistema di iscrizione non è ancora implementato: l'adesione
-  // resta bloccata lato server a prescindere dallo stato memorizzato.
+  // L'apertura effettiva delle adesioni richiede lo stato ATTIVO e il sistema
+  // operativo completo: il blocco è comunque applicato lato server.
   const canJoin = isPartnerSignupEnabled(status);
   const statusLabel = PARTNER_PROGRAM_STATUS_LABELS[status];
 
@@ -106,34 +106,39 @@ export default async function PartnerPage() {
 
           <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
             {canJoin ? (
-              <Link href="/partner/termini" className="btn-primary w-full justify-center gap-2 shadow-glow-green-sm sm:w-auto">
-                Scopri come aderire
+              <Link
+                href="/area-membri/partner"
+                className="btn-primary w-full justify-center gap-2 shadow-glow-green-sm sm:w-auto"
+              >
+                Richiedi l&apos;adesione
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             ) : (
-              <span
-                className="inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-av-line bg-av-surface/40 px-5 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-av-muted sm:w-auto"
-                aria-disabled="true"
+              <Link
+                href="/partner/termini"
+                className="btn-primary w-full justify-center gap-2 shadow-glow-green-sm sm:w-auto"
               >
-                <Clock className="h-4 w-4 text-av-green" aria-hidden="true" />
-                In arrivo
-                <span className="text-[11px] font-medium normal-case tracking-normal text-av-muted/70">
-                  · {statusLabel}
-                </span>
-              </span>
+                Scopri come aderire
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
             )}
             <Link
-              href="/partner/termini"
+              href="/#faq"
               className="btn-ghost w-full justify-center gap-2 text-sm sm:w-auto"
             >
               <FileText className="h-4 w-4 text-av-green" aria-hidden="true" />
-              Regolamento Partner
+              Domande frequenti
             </Link>
           </div>
 
-          <p className="mx-auto mt-4 max-w-xl text-xs leading-relaxed text-av-muted sm:text-sm">
-            Le iscrizioni sono attualmente chiuse. La pagina descrive il programma definitivo:
-            l&apos;adesione sarà attivabile solo quando il sistema completo sarà pronto e verificato.
+          <p className="mt-4 flex items-center justify-center">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-av-line bg-av-surface/40 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-av-muted">
+              <Clock className="h-3.5 w-3.5 text-av-green" aria-hidden="true" />
+              Stato programma: {statusLabel}
+            </span>
+          </p>
+          <p className="mx-auto mt-3 max-w-xl text-xs leading-relaxed text-av-muted sm:text-sm">
+            {PARTNER_PROGRAM_STATUS_DESCRIPTIONS[status]}
           </p>
         </header>
 
@@ -153,6 +158,9 @@ export default async function PartnerPage() {
               </GlassCard>
             ))}
           </div>
+          <p className="mx-auto mt-6 max-w-2xl text-center text-sm leading-relaxed text-av-muted">
+            Nessun compenso fisso, nessun obbligo di vendita e nessuna garanzia di guadagno.
+          </p>
         </section>
 
         {/* Trasparenza e limiti */}

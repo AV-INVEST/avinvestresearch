@@ -102,6 +102,7 @@ model User {
   lessonProgress LessonProgress[]
   subscriptions  Subscription[]
   liveEventTickets LiveEventTicket[]
+  partnerProfile PartnerProfile?
 }
 
 model StripeEvent {
@@ -414,4 +415,209 @@ model LiveEventTicket {
   @@index([eventId, status])
   @@index([userEmail, status])
   @@index([paymentIntentId])
+}
+
+/// Stato individuale di un partner (FASE 2).
+/// PENDING: richiesta in attesa di approvazione manuale.
+/// ATTIVO: partner approvato, titolare di codice personale.
+/// RIFIUTATO: richiesta respinta.
+/// SOSPESO: affiliazione temporaneamente sospesa.
+/// BANNATO: affiliazione esclusa per violazioni o abusi.
+enum PartnerStatus {
+  PENDING
+  ATTIVO
+  RIFIUTATO
+  SOSPESO
+  BANNATO
+}
+
+/// Azione amministrativa registrata nello storico decisioni del partner.
+enum PartnerDecisionAction {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  SUSPENDED
+  REACTIVATED
+  BANNED
+  IDENTITY_RECHECK
+}
+
+/// Stato di una vendita attribuita al partner.
+enum PartnerAttributionStatus {
+  VALID
+  REVERSED
+}
+
+/// Stato di una voce del registro commissioni.
+enum PartnerCommissionState {
+  AVAILABLE
+  PENDING
+  PAID
+  REVERSED
+}
+
+/// Stato di una richiesta di payout (liquidazione manuale via bonifico).
+enum PartnerPayoutStatus {
+  REQUESTED
+  PROCESSING
+  PAID
+  REJECTED
+}
+
+/// Profilo Partner (FASE 2). Un profilo per utente (email dell'account Google).
+/// Riutilizza la riga User esistente: nessuna seconda registrazione, nessuna
+/// modifica ad acquisti, abbonamenti o accessi preesistenti.
+/// I dati fiscali e bancari sono raccolti solo se necessari alla liquidazione
+/// e protetti in log, risposte API e serializzazioni client.
+model PartnerProfile {
+  id        String        @id @default(cuid())
+  userEmail String        @unique @db.VarChar(255)
+  status    PartnerStatus @default(PENDING)
+
+  // Identità effettiva
+  firstName String  @db.VarChar(120)
+  lastName  String  @db.VarChar(120)
+  /// Email dell'account Google autenticato: non modificabile liberamente.
+  email     String  @db.VarChar(255)
+  adultConfirmed Boolean @default(false)
+
+  // Fiscalità
+  /// Paese di residenza fiscale (ISO 3166-1 alpha-2, maiuscolo).
+  fiscalResidenceCountry String  @db.VarChar(2)
+  /// Codice fiscale (obbligatorio per residenti fiscali italiani). Valore come fornito.
+  fiscalCode   String? @db.VarChar(16)
+  /// Codice fiscale normalizzato (maiuscolo, senza spazi) per controlli anti-elusione.
+  fiscalCodeNormalized String? @db.VarChar(16)
+  /// Partita IVA, se posseduta (può coesistere con codice fiscale persona fisica).
+  vatNumber    String? @db.VarChar(32)
+  vatNumberNormalized String? @db.VarChar(32)
+
+  // Accettazione Regolamento Partner (versione + timestamp)
+  regolamentoVersion    String   @db.VarChar(32)
+  regolamentoAcceptedAt DateTime
+
+  // Dati di residenza e liquidazione (compilabili all'adesione o dal profilo)
+  address           String? @db.VarChar(255)
+  streetNumber      String? @db.VarChar(32)
+  city              String? @db.VarChar(120)
+  province          String? @db.VarChar(120)
+  postalCode        String? @db.VarChar(16)
+  country           String? @db.VarChar(120)
+  iban              String? @db.VarChar(34)
+  /// Nome e cognome dell'intestatario del conto bancario.
+  accountHolderName String? @db.VarChar(255)
+  /// Data ultima modifica dei dati bancari: invalida eventuali verifiche precedenti.
+  bankDetailsUpdatedAt DateTime?
+
+  // Codice Partner: univoco e stabile, assegnato solo dopo l'approvazione.
+  partnerCode String? @unique @db.VarChar(32)
+
+  // Storico temporale
+  requestedAt     DateTime @default(now())
+  approvedAt      DateTime?
+  rejectedAt      DateTime?
+  suspendedAt     DateTime?
+  bannedAt        DateTime?
+  /// Data di verifica amministrativa dell'identità fiscale.
+  fiscalVerifiedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user         User?                   @relation(fields: [userEmail], references: [email])
+  decisions    PartnerDecision[]
+  attributions PartnerAttribution[]
+  commissions  PartnerCommissionEntry[]
+  payouts      PartnerPayout[]
+
+  @@index([status])
+  @@index([fiscalCodeNormalized])
+  @@index([vatNumberNormalized])
+  @@index([status, requestedAt])
+}
+
+/// Storico append-only delle decisioni amministrative sui partner.
+model PartnerDecision {
+  id             String                @id @default(cuid())
+  partnerId      String
+  action         PartnerDecisionAction
+  previousStatus PartnerStatus?
+  newStatus      PartnerStatus
+  reason         String?               @db.Text
+  adminEmail     String                @db.VarChar(255)
+  createdAt      DateTime              @default(now())
+
+  partner PartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([partnerId, createdAt])
+  @@index([adminEmail, createdAt])
+}
+
+/// Vendita attribuita al partner. Popolata nella FASE 3: nessun dato inventato qui.
+/// `purchaseId` è univoco: nessun doppio conteggio della stessa vendita.
+model PartnerAttribution {
+  id              String                   @id @default(cuid())
+  partnerId       String
+  purchaseId      String                   @unique @db.VarChar(255)
+  productSlug     String                   @db.VarChar(64)
+  /// Importo della vendita in centesimi interi (rappresentazione esatta).
+  saleAmountCents Int
+  /// Commissione maturata in centesimi interi.
+  commissionCents Int
+  currency        String                   @default("EUR") @db.VarChar(8)
+  status          PartnerAttributionStatus @default(VALID)
+  attributedAt    DateTime                 @default(now())
+  createdAt       DateTime                 @default(now())
+
+  partner    PartnerProfile          @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  commission PartnerCommissionEntry?
+
+  @@index([partnerId, attributedAt])
+  @@index([partnerId, status])
+}
+
+/// Registro commissioni (ledger append-only). I saldi sono ricostruiti da qui.
+model PartnerCommissionEntry {
+  id            String                @id @default(cuid())
+  partnerId     String
+  attributionId String?               @unique
+  payoutId      String?
+  state         PartnerCommissionState @default(AVAILABLE)
+  /// Importo in centesimi interi: positivo = maturato, negativo = storno.
+  amountCents   Int
+  currency      String                @default("EUR") @db.VarChar(8)
+  reason        String?               @db.VarChar(255)
+  createdAt     DateTime              @default(now())
+
+  partner     PartnerProfile       @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  attribution PartnerAttribution?  @relation(fields: [attributionId], references: [id], onDelete: SetNull)
+  payout      PartnerPayout?       @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+
+  @@index([partnerId, state])
+  @@index([partnerId, createdAt])
+}
+
+/// Richiesta di liquidazione (payout manuale via bonifico). FASE 3 operativa.
+model PartnerPayout {
+  id           String              @id @default(cuid())
+  partnerId    String
+  amountCents  Int
+  currency     String              @default("EUR") @db.VarChar(8)
+  status       PartnerPayoutStatus @default(REQUESTED)
+  /// Istantanea dei dati bancari al momento della richiesta.
+  ibanSnapshot          String? @db.VarChar(34)
+  accountHolderSnapshot String? @db.VarChar(255)
+  requestedAt  DateTime            @default(now())
+  processedAt  DateTime?
+  processedBy  String?             @db.VarChar(255)
+  reference    String?             @db.VarChar(255)
+  note         String?             @db.Text
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  partner PartnerProfile          @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  entries PartnerCommissionEntry[]
+
+  @@index([partnerId, status])
+  @@index([partnerId, requestedAt])
 }

@@ -6,14 +6,16 @@ import { auth } from '@/auth';
 import { isAdminSession } from '@/lib/auth/admin';
 import { isDatabaseConfigured } from '@/lib/db/prisma';
 import { getPartnerProgramAdminState } from '@/lib/partner/program';
+import { adminListPartners } from '@/lib/partner/admin-service';
 import GlassCard from '@/components/ui/GlassCard';
 import PartnerManager from './partner-manager';
+import PartnerRequests from './partner-requests';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Programma Partner',
-  description: 'Gestione dello stato del Programma Partner: In arrivo, Attivo, Sospeso.',
+  description: 'Gestione del Programma Partner: stato, richieste di adesione e profili.',
   robots: { index: false, follow: false },
 };
 
@@ -24,6 +26,9 @@ export default async function AdminPartnerPage() {
 
   const dbConfigured = isDatabaseConfigured();
   const state = await getPartnerProgramAdminState();
+  const requests = dbConfigured
+    ? await adminListPartners('')
+    : { ok: false as const, error: 'Database non configurato.', rows: [], counters: { PENDING: 0, ATTIVO: 0, RIFIUTATO: 0, SOSPESO: 0, BANNATO: 0 } };
 
   return (
     <div className="space-y-6">
@@ -67,6 +72,19 @@ export default async function AdminPartnerPage() {
       ) : null}
 
       <PartnerManager initial={state} />
+
+      <div>
+        <h2 className="font-display text-xl font-semibold text-white">
+          Richieste di adesione e profili Partner
+        </h2>
+        <p className="mt-1 max-w-2xl text-sm leading-relaxed text-av-muted/90">
+          Verifica manualmente le richieste, approva o rifiuta con motivazione, sospendi o escludi.
+          Ogni modifica &egrave; registrata con amministratore, data e stato precedente. I dati
+          fiscali e bancari sono consultabili solo nel dettaglio protetto.
+        </p>
+      </div>
+
+      <PartnerRequests initial={requests} />
 
       <div className="rounded-2xl border border-av-line bg-av-bg-2/40 p-4 sm:p-5">
         <p className="flex items-center gap-2 text-sm font-semibold text-white">

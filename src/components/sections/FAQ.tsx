@@ -203,7 +203,7 @@ const faqsByCategory: Record<CategoryKey, FAQItem[]> = {
     {
       question: "Cos'è il Programma Partner?",
       answer:
-        "È il programma di affiliazione di AV-INVEST Research: puoi promuovere i prodotti idonei con un link personale e ricevere una commissione del 10% sulle vendite valide concluse direttamente sul sito. L'iscrizione è gratuita, non prevede compensi fissi, non impone obblighi di vendita e non promette guadagni garantiti. Non sono previsti programmi punti, premi, livelli o bonus. Le iscrizioni sono attualmente chiuse: il programma resterà «In arrivo» finché il sistema completo non sarà pronto e verificato.",
+        "È il programma di affiliazione di AV-INVEST Research: puoi promuovere i prodotti idonei con un link personale e ricevere una commissione del 10% sulle vendite valide concluse direttamente sul sito. L'iscrizione è gratuita ed è soggetta ad approvazione manuale. Non prevede compensi fissi, non impone obblighi di vendita e non promette guadagni garantiti. Non sono previsti programmi punti, premi, livelli o bonus.",
     },
     {
       question: 'Chi può aderire?',

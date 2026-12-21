@@ -97,17 +97,17 @@ export default function PartnerManager({ initial }: { initial: PartnerProgramAdm
         </div>
       </div>
 
-      {/* Avviso FASE 1 */}
+      {/* Avviso apertura */}
       <div className="flex items-start gap-3 rounded-2xl border border-av-yellow-deep/40 bg-av-yellow/[0.06] p-4">
         <AlertTriangle className="mt-0.5 h-5 w-5 flex-none text-av-yellow" aria-hidden="true" />
         <div className="min-w-0 text-sm leading-relaxed text-av-yellow/90">
-          <p className="font-semibold text-av-yellow">Fase 1 — nessuna funzione operativa attiva</p>
+          <p className="font-semibold text-av-yellow">Apertura effettiva subordinata ai controlli lato server</p>
           <p className="mt-1">
-            Il sistema di iscrizione, attribuzione delle vendite e calcolo delle commissioni non
-            &egrave; ancora implementato. Anche impostando lo stato su <strong>Attivo</strong>, le
-            iscrizioni e le commissioni restano bloccate lato server finch&eacute; le fasi
-            successive non saranno pronte e verificate. Questo pannello gestisce unicamente lo
-            stato persistente del programma.
+            Le iscrizioni e le attribuzioni delle vendite restano bloccate lato server finch&eacute;
+            il sistema operativo completo non sar&agrave; implementato e verificato. Anche
+            impostando lo stato su <strong>Attivo</strong>, nessuna iscrizione o commissione
+            diventa operativa finch&eacute; tale condizione non &egrave; soddisfatta. Questo
+            pannello gestisce esclusivamente lo stato persistente del programma.
           </p>
         </div>
       </div>
