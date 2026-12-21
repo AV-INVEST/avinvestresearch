@@ -12,6 +12,7 @@ const legalLinks = [
   { label: 'Privacy Policy', href: '/privacy' },
   { label: 'Cookie Policy', href: '/cookie' },
   { label: 'Termini e condizioni', href: '/termini' },
+  { label: 'Regolamento Partner', href: '/partner/termini' },
   { label: 'Disclaimer finanziario', href: '/disclaimer' },
   { label: 'Informazioni legali', href: '/informazioni-legali' },
 ];

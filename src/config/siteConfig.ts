@@ -329,7 +329,7 @@ export const siteConfig = {
   navigation: [
     { label: 'Percorsi', href: '/#offerta' },
     { label: 'Indicatore', href: '/#market-lens' },
-    { label: 'Guida', href: '/#trading-starter' },
+    { label: 'Partner', href: '/partner' },
     { label: 'Libro', href: '/libro/oltre-il-grafico' },
     { label: 'Eventi', href: '/eventi' },
     { label: 'FAQ', href: '/#faq' },

@@ -10,7 +10,8 @@ type CategoryKey =
   | 'market-lens'
   | 'trading-starter'
   | 'eventi'
-  | 'romanzo';
+  | 'romanzo'
+  | 'partner';
 
 interface Category {
   key: CategoryKey;
@@ -25,6 +26,7 @@ const categories: Category[] = [
   { key: 'trading-starter', label: 'Trading Starter' },
   { key: 'eventi', label: 'Eventi' },
   { key: 'romanzo', label: 'Il romanzo' },
+  { key: 'partner', label: 'Partner' },
 ];
 
 const faqsByCategory: Record<CategoryKey, FAQItem[]> = {
@@ -195,6 +197,48 @@ const faqsByCategory: Record<CategoryKey, FAQItem[]> = {
       question: 'Posso acquistare il libro cartaceo direttamente sul sito?',
       answer:
         'No. Su AV-INVEST RESEARCH puoi acquistare la versione digitale PDF. Per il libro fisico trovi il collegamento alla pagina Amazon.it, dove potrai completare l\'acquisto quando sarà disponibile.',
+    },
+  ],
+  partner: [
+    {
+      question: "Cos'è il Programma Partner?",
+      answer:
+        "È il programma di affiliazione di AV-INVEST Research: puoi promuovere i prodotti idonei con un link personale e ricevere una commissione del 10% sulle vendite valide concluse direttamente sul sito. L'iscrizione è gratuita, non prevede compensi fissi, non impone obblighi di vendita e non promette guadagni garantiti. Non sono previsti programmi punti, premi, livelli o bonus. Le iscrizioni sono attualmente chiuse: il programma resterà «In arrivo» finché il sistema completo non sarà pronto e verificato.",
+    },
+    {
+      question: 'Chi può aderire?',
+      answer:
+        "Possono aderire le persone maggiorenni in possesso dei requisiti previsti dal Regolamento Partner. L'adesione è volontaria e gratuita e non comporta alcun costo. Il partner opera in autonomia e sotto la propria responsabilità, senza rapporto di lavoro, agenzia o collaborazione continuativa con AV-INVEST Research. I requisiti fiscali e documentali per il pagamento delle commissioni sono indicati nel Regolamento Partner.",
+    },
+    {
+      question: 'Quanto posso guadagnare?',
+      answer:
+        "La commissione è pari al 10% sulle vendite valide dei prodotti idonei vendute direttamente sul sito tramite il tuo link personale. Non esiste alcun guadagno garantito né un importo minimo o massimo predeterminato: il maturato dipende esclusivamente dalle vendite effettivamente concluse e valide. AV-INVEST Research non promette né assicura risultati economici di alcun tipo.",
+    },
+    {
+      question: 'Come funziona il link personale?',
+      answer:
+        "Dopo l'attivazione ricevi un link personale con cui promuovere i prodotti idonei. Le vendite concluse sul sito a partire da quel link vengono attribuite al tuo profilo partner e concorrono al calcolo della commissione. Le regole di attribuzione e le cause di esclusione (ad esempio autoacquisti e condotte fraudolente) sono disciplinate dal Regolamento Partner.",
+    },
+    {
+      question: 'Quali prodotti posso promuovere?',
+      answer:
+        "Puoi promuovere esclusivamente i prodotti idonei venduti direttamente sul sito, come indicato dal Regolamento Partner. Sono esclusi gli acquisti effettuati su Amazon e su piattaforme di terze parti. L'elenco dei prodotti idonei può essere aggiornato nel tempo.",
+    },
+    {
+      question: 'Quando posso richiedere il payout?',
+      answer:
+        "Puoi richiedere il pagamento al raggiungimento della soglia minima di 100 € di maturato valido. Il payout viene erogato su tua richiesta tramite bonifico bancario, previa fornitura della documentazione fiscale richiesta. In assenza di tale documentazione il pagamento non può essere eseguito.",
+    },
+    {
+      question: 'Cosa succede in caso di rimborso?',
+      answer:
+        "Se un acquisto attribuito al tuo link viene rimborsato, annullato, stornato o contestato, la relativa commissione non è dovuta. Se la commissione era già maturata o erogata, viene annullata o rettificata e può essere compensata con il maturato corrente o futuro. Sono considerate valide solo le vendite effettivamente pagate e non rimborsate.",
+    },
+    {
+      question: 'Il programma può essere sospeso o un partner escluso?',
+      answer:
+        "Sì. AV-INVEST Research può sospendere o cessare l'intero Programma Partner oppure escludere un singolo partner in caso di violazione del Regolamento, condotte fraudolente, promozioni ingannevoli o motivi organizzativi e tecnici. La sospensione o cessazione del programma non comporta la cancellazione automatica dei saldi: il maturato valido già consolidato resta riconosciuto nei limiti previsti dal Regolamento e dalla legge applicabile.",
     },
   ],
 };

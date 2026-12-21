@@ -366,6 +366,26 @@ model LiveEvent {
   @@index([startsAt])
 }
 
+/// Stato del Programma Partner (riga singola, id fisso "singleton").
+/// IN_ARRIVO: pagina pubblica visibile, iscrizioni disabilitate (stato iniziale).
+/// ATTIVO: adesioni e attribuzioni abilitate quando il sistema completo sarà pronto.
+/// SOSPESO: nuove adesioni/attribuzioni disabilitate; storico e payout preesistenti preservati.
+enum PartnerProgramStatus {
+  IN_ARRIVO
+  ATTIVO
+  SOSPESO
+}
+
+/// Configurazione di stato del Programma Partner. Tabella minima a riga singola.
+/// Nessuna cancellazione automatica dei saldi allo stato SOSPESO.
+model PartnerProgramSetting {
+  id        String               @id @default("singleton")
+  status    PartnerProgramStatus @default(IN_ARRIVO)
+  updatedBy String?              @db.VarChar(255)
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+}
+
 /// Biglietto di accesso a un singolo LiveEvent.
 /// Un solo biglietto per utente ed evento: un checkout non completato viene
 /// riutilizzato (upsert su [userEmail, eventId]) per consentire il riprova.
