@@ -59,6 +59,7 @@ export default function Navbar() {
     if (!target) return;
 
     window.history.replaceState(null, '', '/#' + id);
+    window.dispatchEvent(new Event('av:anchor-navigate'));
 
     if (open) {
       if (mobileRafRef.current !== null) {

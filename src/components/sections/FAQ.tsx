@@ -263,9 +263,19 @@ export default function FAQ() {
       setActive(category);
       document.getElementById('faq')?.scrollIntoView({ block: 'start' });
     };
+    // Anchor clicks handled by the Navbar use history.replaceState, which does not
+    // fire 'hashchange': sync the category only, since the scroll is done by the Navbar.
+    const applyCategory = () => {
+      const category = hashToCategory[window.location.hash.toLowerCase()];
+      if (category) setActive(category);
+    };
     applyHash();
     window.addEventListener('hashchange', applyHash);
-    return () => window.removeEventListener('hashchange', applyHash);
+    window.addEventListener('av:anchor-navigate', applyCategory);
+    return () => {
+      window.removeEventListener('hashchange', applyHash);
+      window.removeEventListener('av:anchor-navigate', applyCategory);
+    };
   }, []);
 
   return (
