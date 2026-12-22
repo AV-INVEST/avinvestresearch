@@ -21,13 +21,22 @@ const PARTNER_CODE_FULL_RE = /^AVP-[A-Z0-9]{8}$/;
  * Estrae la parte variabile (8 caratteri) da un input utente o da un codice
  * completo: rimuove spazi, converte in maiuscolo, elimina un eventuale prefisso
  * `AVP-` (o `AVP`) già presente e tiene solo i primi 8 caratteri alfanumerici.
+ *
+ * Il prefisso `AVP-` (con trattino) è sempre rimosso: identifica senza ambiguità
+ * un codice completo incollato. Il prefisso nudo `AVP` viene invece rimosso solo
+ * se fa parte di un codice completo più lungo degli 8 caratteri variabili: se
+ * resta entro gli 8 caratteri, `AVP` è parte integrante del suffisso digitato e
+ * viene preservato.
  */
 export function extractPartnerCodeBody(raw: string): string {
   if (typeof raw !== 'string') return '';
   let value = raw.replace(/\s+/g, '').toUpperCase();
   if (value.startsWith(PARTNER_CODE_PREFIX)) {
     value = value.slice(PARTNER_CODE_PREFIX.length);
-  } else if (value.startsWith(PARTNER_CODE_PREFIX_BARE)) {
+  } else if (
+    value.startsWith(PARTNER_CODE_PREFIX_BARE) &&
+    value.replace(/[^A-Z0-9]/g, '').length > PARTNER_CODE_BODY_LENGTH
+  ) {
     value = value.slice(PARTNER_CODE_PREFIX_BARE.length);
   }
   return value.replace(/[^A-Z0-9]/g, '').slice(0, PARTNER_CODE_BODY_LENGTH);

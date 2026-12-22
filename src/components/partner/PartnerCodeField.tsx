@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ClipboardEvent } from 'react';
 import { BadgePercent, ChevronDown, X } from 'lucide-react';
 import {
   PARTNER_CODE_PREFIX,
@@ -47,6 +47,20 @@ export default function PartnerCodeField({
   const handleChange = (raw: string) => {
     const nextBody = extractPartnerCodeBody(raw);
     onChange(nextBody ? toFullPartnerCode(nextBody) : '');
+  };
+
+  // L'attributo `maxLength={8}` troncherebbe un codice completo incollato
+  // (`AVP-XXXXXXXX`, 12 caratteri) PRIMA della normalizzazione. Intercettiamo
+  // l'incolla, leggiamo il testo integrale dagli appunti e lo normalizziamo,
+  // così il prefisso e gli 8 caratteri variabili non vengono persi.
+  const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData?.getData('text');
+    if (!pasted) return;
+    e.preventDefault();
+    const input = e.currentTarget;
+    const start = input.selectionStart ?? body.length;
+    const end = input.selectionEnd ?? body.length;
+    handleChange(`${body.slice(0, start)}${pasted}${body.slice(end)}`);
   };
 
   return (
@@ -102,6 +116,7 @@ export default function PartnerCodeField({
                 value={body}
                 disabled={disabled}
                 onChange={(e) => handleChange(e.target.value)}
+                onPaste={handlePaste}
                 aria-describedby={helpId}
                 aria-invalid={invalid}
                 placeholder="XXXXXXXX"

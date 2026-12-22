@@ -282,19 +282,21 @@ export function researchClubEntitlementFromSubscription(
   }
 
   if (sub.cancelAtPeriodEnd) {
-    // Disdetta programmata: il periodo pagato è ancora valido (oppure la sua
-    // scadenza non è nota) -> accesso consentito fino a fine periodo.
-    // Se invece la scadenza è certa e già trascorsa, l'abbonamento è di fatto
-    // concluso: stato `ended` e nessun accesso. Senza una data di scadenza non
-    // presumiamo la fine del periodo.
-    const stillPaid = !hasPeriodEnd || withinPeriod;
+    // Disdetta programmata: lo stato resta `cancel_at_period_end`. L'accesso è
+    // concesso SOLO se il periodo pagato è ancora valido (`withinPeriod`).
+    // Se la scadenza è certa e già trascorsa l'abbonamento è di fatto concluso
+    // (`ended`, nessun accesso). Se la scadenza è ignota NON si presume né la
+    // fine né un accesso: nessuna data di scadenza inesistente viene mostrata.
+    const expired = hasPeriodEnd && !withinPeriod;
     return {
-      status: stillPaid ? 'cancel_at_period_end' : 'ended',
-      accessGranted: stillPaid,
-      message: stillPaid
-        ? 'Rinnovo automatico disattivato. L\u2019accesso resta attivo fino alla fine del periodo pagato.'
-        : 'Abbonamento terminato. Rinnova per continuare ad accedere alle ricerche.',
-      nextDate: periodEnd,
+      status: expired ? 'ended' : 'cancel_at_period_end',
+      accessGranted: withinPeriod,
+      message: expired
+        ? 'Abbonamento terminato. Rinnova per continuare ad accedere alle ricerche.'
+        : withinPeriod
+          ? 'Rinnovo automatico disattivato. L\u2019accesso resta attivo fino alla fine del periodo pagato.'
+          : 'Rinnovo automatico disattivato. La scadenza del periodo non è nota: l\u2019accesso non è disponibile.',
+      nextDate: hasPeriodEnd ? periodEnd : null,
       stripeCustomerId: sub.stripeCustomerId ?? null,
       stripeSubscriptionId: sub.stripeSubscriptionId ?? null,
       subscription: sub,

@@ -67,7 +67,8 @@ function run() {
       sub({ status: 'ACTIVE', cancelAtPeriodEnd: true, currentPeriodEnd: null }),
     );
     check('disdetta senza scadenza certa -> cancel_at_period_end', r.status === 'cancel_at_period_end');
-    check('disdetta senza scadenza certa -> non presume la fine', r.accessGranted === true);
+    check('disdetta senza scadenza certa -> accesso NON concesso', r.accessGranted === false);
+    check('disdetta senza scadenza certa -> nessuna data inesistente mostrata', r.nextDate === null);
   }
 
   console.log('\n=== B. Research Club — confine temporale della scadenza ===');
@@ -127,7 +128,7 @@ function run() {
   check('vuoto -> nessun codice volontario (no AVP- da solo)', toFullPartnerCode('') === '');
   check('vuoto -> formalmente non valido', isPartnerCodeValid('') === false);
   check('prefisso da solo (AVP-) -> body vuoto', extractPartnerCodeBody('AVP-') === '');
-  check('prefisso da solo (AVP) -> body vuoto', extractPartnerCodeBody('AVP') === '');
+  check('prefisso nudo (AVP) -> preservato (parte degli 8 caratteri)', extractPartnerCodeBody('AVP') === 'AVP');
   check('parziale -> body parziale', extractPartnerCodeBody('AVP-ABC') === 'ABC');
   check('parziale -> codice completo parziale', toFullPartnerCode('ABC') === 'AVP-ABC');
   check('parziale -> formalmente non valido', isPartnerCodeValid('AVP-ABC') === false);
@@ -146,6 +147,15 @@ function run() {
   check('body eccedente -> troncato a 8', extractPartnerCodeBody('ABCD234567') === 'ABCD2345');
   check('caratteri non alfanumerici -> rimossi', extractPartnerCodeBody('AB-CD.23!45') === 'ABCD2345');
   check('normalizePartnerCode -> maiuscolo senza spazi', normalizePartnerCode(' avp-abcd2345 ') === 'AVP-ABCD2345');
+
+  console.log('\n=== E2. Codice Partner — suffisso valido che inizia con AVP ===');
+  check('suffisso AVP23456 digitato -> preservato (AVP fa parte degli 8)', extractPartnerCodeBody('AVP23456') === 'AVP23456');
+  check('suffisso AVP23456 -> codice completo', toFullPartnerCode('AVP23456') === 'AVP-AVP23456');
+  check('codice completo AVP-AVP23456 -> formalmente valido', isPartnerCodeValid('AVP-AVP23456') === true);
+  check('suffisso AVPABCDE -> preservato', extractPartnerCodeBody('AVPABCDE') === 'AVPABCDE');
+  check('incolla codice completo con suffisso AVP -> prefisso singolo', extractPartnerCodeBody('AVP-AVP23456') === 'AVP23456');
+  check('copia-incolla suffisso AVP -> nessuna perdita', toFullPartnerCode(extractPartnerCodeBody('AVP23456')) === 'AVP-AVP23456');
+  check('AVPABCD2345 (11 char) -> prefisso completo rimosso', extractPartnerCodeBody('AVPABCD2345') === 'ABCD2345');
 
   console.log('\n=== F. Codice Partner — cancellazione / reset ===');
   // La cancellazione produce una stringa vuota: nessun codice inviato.
