@@ -37,7 +37,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Diventa Partner AV Invest Research',
   description:
-    'Programma Partner AV Invest Research: iscrizione gratuita, commissione del 10% sulle vendite valide dei prodotti idonei venduti direttamente sul sito, link personale e payout su richiesta al raggiungimento di 100 €.',
+    'Programma Partner AV Invest Research: iscrizione gratuita, commissione del 10% sull\u2019importo pagato al netto dell\u2019IVA sulle vendite valide dei prodotti idonei venduti direttamente sul sito, link personale e payout su richiesta al raggiungimento di 100 €.',
   alternates: { canonical: 'https://avinvestresearch.com/partner' },
   robots: {
     index: true,
@@ -101,12 +101,20 @@ const fundamentals: Array<{ Icon: typeof Ban; text: string }> = [
 const limits: Array<{ Icon: typeof Ban; text: string }> = [
   { Icon: Ban, text: 'Gli acquisti effettuati su Amazon sono esclusi dal programma.' },
   {
-    Icon: Coins,
-    text: 'Punti informativi cumulativi: nessun premio, livello o bonus con effetti economici.',
+    Icon: Percent,
+    text: 'Commissione del 10% sull\u2019importo effettivamente pagato, al netto dell\u2019IVA rilevata da Stripe e tenendo conto degli sconti. Le commissioni Stripe non vengono sottratte dalla base commissionabile.',
   },
   {
     Icon: Clock,
     text: 'Le commissioni maturano solo su vendite valide concluse tramite il link personale, al netto di rimborsi e contestazioni.',
+  },
+  {
+    Icon: Coins,
+    text: 'Punti informativi cumulativi: 1 punto ogni 10 \u20ac di volume netto valido, arrotondato per difetto. Nessun premio, livello o bonus con effetti economici.',
+  },
+  {
+    Icon: FileText,
+    text: 'Research Club: la commissione matura solo sul primo pagamento, non sui rinnovi.',
   },
   {
     Icon: FileText,
@@ -153,7 +161,8 @@ export default async function PartnerPage() {
           <p className="mt-5 body-lg">
             Promuovi i prodotti idonei con il tuo link personale. Iscrizione gratuita, nessun
             compenso fisso e nessun obbligo di vendita: guadagni una commissione solo sulle vendite
-            valide effettivamente concluse.
+            valide effettivamente concluse, calcolata sull&apos;importo pagato al netto
+            dell&apos;IVA rilevata da Stripe.
           </p>
 
           <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">

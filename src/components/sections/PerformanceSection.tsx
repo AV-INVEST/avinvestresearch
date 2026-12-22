@@ -150,23 +150,23 @@ export default function PerformanceSection() {
         </div>
 
         <div ref={ref} className="mt-9 sm:mt-14">
-          <GlassCard className="overflow-hidden p-5 sm:p-8">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <GlassCard className="overflow-hidden p-4 sm:p-8">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
               {siteConfig.performance.entries.map((e) => {
                 const Icon = iconFor(e);
                 const isPercent = e.suffix === '%';
                 return (
                   <div
                     key={e.id}
-                    className="group relative overflow-hidden rounded-2xl border border-av-line bg-av-bg-2/60 p-5 transition-colors hover:border-av-green-deep/60"
+                    className="group relative overflow-hidden rounded-2xl border border-av-line bg-av-bg-2/60 p-3.5 transition-colors hover:border-av-green-deep/60 sm:p-5"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="grid h-11 w-11 flex-none place-items-center rounded-xl border border-av-green-deep/50 bg-av-green/10 text-av-green transition-all group-hover:shadow-glow-green-sm">
-                        <Icon className="h-5 w-5" />
+                      <div className="grid h-9 w-9 flex-none place-items-center rounded-xl border border-av-green-deep/50 bg-av-green/10 text-av-green transition-all group-hover:shadow-glow-green-sm sm:h-11 sm:w-11">
+                        <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
                       </div>
                       {isPercent ? (
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider sm:px-2.5 sm:py-1 ${
                             e.positive
                               ? 'bg-av-green/10 text-av-green'
                               : 'bg-red-500/10 text-red-300'
@@ -176,8 +176,8 @@ export default function PerformanceSection() {
                         </span>
                       ) : null}
                     </div>
-                    <div className="mt-5">
-                      <div className="flex items-baseline gap-1 text-3xl sm:text-4xl">
+                    <div className="mt-3 sm:mt-5">
+                      <div className="flex items-baseline gap-1 text-2xl sm:text-4xl">
                         <AnimatedNumber
                           target={e.value}
                           decimals={e.suffix === '%' ? 2 : 0}
@@ -188,7 +188,7 @@ export default function PerformanceSection() {
                           displayValue={'displayValue' in e ? (e as { displayValue?: string }).displayValue : undefined}
                         />
                       </div>
-                      <p className="mt-3 text-sm leading-relaxed text-av-muted sm:text-base">
+                      <p className="mt-2 text-xs leading-snug text-av-muted sm:mt-3 sm:text-base sm:leading-relaxed">
                         {e.label}
                       </p>
                     </div>
@@ -201,13 +201,13 @@ export default function PerformanceSection() {
               })}
             </div>
 
-            <div className="mt-7 flex flex-col items-start justify-between gap-4 rounded-2xl border border-av-green-deep/30 bg-av-green/[0.04] p-5 sm:flex-row sm:items-center sm:p-6">
+            <div className="mt-6 flex flex-col items-start justify-between gap-3 rounded-2xl border border-av-green-deep/30 bg-av-green/[0.04] p-4 sm:mt-7 sm:flex-row sm:items-center sm:gap-4 sm:p-6">
               <div className="flex items-start gap-3">
-                <span className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-av-green/10 text-av-green">
-                  <AlertTriangle className="h-5 w-5" />
+                <span className="grid h-9 w-9 flex-none place-items-center rounded-xl bg-av-green/10 text-av-green sm:h-10 sm:w-10">
+                  <AlertTriangle className="h-4 w-4 sm:h-5 sm:w-5" />
                 </span>
                 <div className="min-w-0">
-                  <p className="font-display text-base font-semibold text-white sm:text-lg">
+                  <p className="font-display text-sm font-semibold text-white sm:text-lg">
                     {siteConfig.performance.disclaimer}
                   </p>
                   <p className="mt-2 text-xs text-av-muted sm:text-sm">

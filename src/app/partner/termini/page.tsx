@@ -89,23 +89,28 @@ export default function PartnerTerminiPage() {
           Al partner &egrave; riconosciuta una commissione pari al{' '}
           <strong className="text-white">{PARTNER_COMMISSION_PERCENT}%</strong> sulle vendite
           valide dei prodotti idonei venduti direttamente sul Sito, attribuite al link personale
-          del partner. Sono esclusi gli acquisti effettuati su Amazon e su piattaforme di terze
-          parti.
+          del partner. La base commissionabile &egrave; costituita dall&apos;importo effettivamente
+          pagato per la vendita, al netto dell&apos;IVA effettivamente addebitata nella transazione
+          (rilevata da Stripe) e tenendo conto degli sconti applicati. Le commissioni di incasso
+          addebitate da Stripe non vengono detratte dalla base commissionabile. Sono esclusi gli
+          acquisti effettuati su Amazon e su piattaforme di terze parti.
         </p>
         <p className="mt-2">
           Il partner matura inoltre <strong className="text-white">punti informativi</strong> in
           ragione di 1 punto ogni <strong className="text-white">{PARTNER_POINTS_EUR_PER_POINT} €</strong>{' '}
-          di vendite valide. I punti sono puramente informativi e di progresso: non costituiscono
-          valuta, non sono convertibili in denaro e non generano alcun diritto a premi o pagamenti
-          aggiuntivi rispetto alle commissioni. Non sono previsti livelli con effetti economici n&eacute;
-          bonus.
+          di volume netto valido cumulativo, arrotondato per difetto. I punti sono puramente
+          informativi e di progresso: non costituiscono valuta, non sono convertibili in denaro e
+          non generano alcun diritto a premi o pagamenti aggiuntivi rispetto alle commissioni. Non
+          sono previsti livelli con effetti economici n&eacute; bonus.
         </p>
         <p className="mt-2">
           La commissione matura solo a fronte di una vendita valida, ossia di un acquisto
           effettivamente pagato, non rimborsato, non annullato, non contestato e non riferibile a
-          condotte vietate. Le vendite non valide non generano maturato. Il maturato &egrave;
-          cumulativo e il payout pu&ograve; essere richiesto al raggiungimento della soglia minima
-          di <strong className="text-white">{PARTNER_PAYOUT_THRESHOLD_EUR} €</strong>. Non &egrave;
+          condotte vietate. Le vendite non valide non generano maturato. Per gli abbonamenti
+          idonei (Research Club) la commissione matura esclusivamente sul primo pagamento e non sui
+          rinnovi. Il maturato &egrave; cumulativo e il payout pu&ograve; essere richiesto al
+          raggiungimento della soglia minima di{' '}
+          <strong className="text-white">{PARTNER_PAYOUT_THRESHOLD_EUR} €</strong>. Non &egrave;
           previsto alcun tetto massimo alle commissioni maturabili. Il Gestore pu&ograve; modificare
           l&apos;aliquota di commissione, i prodotti idonei e la soglia per il futuro, con effetto
           sulle vendite successive alla comunicazione della modifica, fermo restando il maturato

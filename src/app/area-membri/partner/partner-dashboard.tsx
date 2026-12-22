@@ -773,8 +773,8 @@ function PayoutProgressCard({ view }: { view: PartnerDashboardView }) {
         <Coins className="h-4 w-4 flex-none text-av-green" aria-hidden="true" />
         <p className="text-xs text-av-muted">
           Punti cumulativi: <strong className="tabular-nums text-white">{stats.points}</strong> &middot; 1 punto
-          ogni {PARTNER_POINTS_EUR_PER_POINT} &euro; di vendite valide (valore informativo, non convertibile in
-          premi o livelli).
+          ogni {PARTNER_POINTS_EUR_PER_POINT} &euro; di volume netto valido, arrotondato per difetto (valore
+          informativo, non convertibile in premi o livelli).
         </p>
       </div>
 
@@ -796,8 +796,8 @@ export default function PartnerDashboard({ view }: { view: PartnerDashboardView 
           <h1 className="font-display text-2xl font-semibold text-white sm:text-3xl">Programma Partner</h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-av-muted">
             Programma di affiliazione AV Invest Research: iscrizione gratuita, approvazione manuale,
-            commissione del 10% sulle vendite valide e payout su richiesta al raggiungimento di{' '}
-            {PARTNER_PAYOUT_THRESHOLD_EUR} €.
+            commissione del 10% sull&apos;importo pagato al netto dell&apos;IVA sulle vendite valide
+            e payout su richiesta al raggiungimento di {PARTNER_PAYOUT_THRESHOLD_EUR} €.
           </p>
         </header>
 

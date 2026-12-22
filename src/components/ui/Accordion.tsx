@@ -21,7 +21,7 @@ export default function Accordion({ items }: { items: FAQItem[] }) {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5 sm:space-y-3">
       {items.map((item, idx) => {
         const isOpen = openIndex === idx;
         return (
@@ -36,7 +36,7 @@ export default function Accordion({ items }: { items: FAQItem[] }) {
               onClick={() => toggle(idx)}
               aria-expanded={isOpen}
               aria-controls={`faq-panel-${idx}`}
-              className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left sm:px-6 sm:py-5"
+              className="flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left sm:px-6 sm:py-5"
             >
               <span className="font-display text-base font-semibold leading-snug text-white sm:text-lg">
                 {item.question}
@@ -64,7 +64,7 @@ export default function Accordion({ items }: { items: FAQItem[] }) {
                 }}
                 className="overflow-hidden"
               >
-                <div className="px-5 pb-5 pt-0 text-sm leading-relaxed text-av-muted sm:px-6 sm:pb-6 sm:text-base">
+                <div className="px-4 pb-4 pt-0 text-sm leading-relaxed text-av-muted sm:px-6 sm:pb-6 sm:text-base">
                   {item.answer}
                 </div>
               </div>

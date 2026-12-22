@@ -27,6 +27,18 @@ const MAX_VOLUME_EUR = 5000;
 const STEP_VOLUME_EUR = 100;
 const DEFAULT_VOLUME_EUR = 2500;
 
+/**
+ * Aliquota IVA usata SOLO per la simulazione (il motore economico reale usa
+ * l'IVA effettiva rilevata da Stripe). Il volume è espresso al LORDO: il netto
+ * si ottiene dividendo per 1,22 con aritmetica intera (nessun float).
+ */
+const SIMULATED_VAT_PERCENT = 22;
+
+/** Netto (centesimi) dal volume lordo ipotetico, scorporando l'IVA simulata. */
+function netFromGrossCents(grossCents: number): number {
+  return Math.round((grossCents * 100) / (100 + SIMULATED_VAT_PERCENT));
+}
+
 const SLIDER_ID = 'partner-sim-volume';
 const NOTE_ID = 'partner-sim-note';
 
@@ -34,11 +46,14 @@ export default function PotentialSimulator() {
   const [volumeEur, setVolumeEur] = useState(DEFAULT_VOLUME_EUR);
 
   // Calcoli interamente locali (nessuna rete): centesimi interi, nessun float.
+  // Il volume lordo viene scorporato dell'IVA simulata; compensi e punti sono
+  // calcolati sul netto risultante (coerenti con il motore economico reale).
   const volumeCents = volumeEur * 100;
-  const commissionCents = commissionForBaseCents(volumeCents);
-  const points = partnerPointsFromVolumeCents(volumeCents);
+  const netVolumeCents = netFromGrossCents(volumeCents);
+  const commissionCents = commissionForBaseCents(netVolumeCents);
+  const points = partnerPointsFromVolumeCents(netVolumeCents);
 
-  const maxCommissionCents = commissionForBaseCents(MAX_VOLUME_EUR * 100);
+  const maxCommissionCents = commissionForBaseCents(netFromGrossCents(MAX_VOLUME_EUR * 100));
   const fillPct =
     maxCommissionCents > 0 ? Math.min(100, (commissionCents / maxCommissionCents) * 100) : 0;
   const thresholdPct =
@@ -68,8 +83,7 @@ export default function PotentialSimulator() {
             Scopri il tuo <span className="text-av-green">potenziale</span>
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-av-muted">
-            Sposta il cursore per simulare le commissioni teoriche sul volume delle vendite valide
-            commissionabili.
+            Sposta il cursore per simulare le commissioni teoriche sul volume delle vendite.
           </p>
         </div>
 
@@ -80,7 +94,7 @@ export default function PotentialSimulator() {
             className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"
           >
             <span className="text-sm font-medium text-white">
-              Volume ipotetico di vendite valide
+              Volume ipotetico di vendite
             </span>
             <span className="font-display text-xl font-semibold tabular-nums text-av-green">
               {formatEuroCents(volumeCents)}
@@ -199,6 +213,10 @@ export default function PotentialSimulator() {
           <p className="flex items-start gap-2">
             <Info className="mt-0.5 h-3.5 w-3.5 flex-none text-av-green" aria-hidden="true" />
             <span>Il tuo potenziale non si ferma a {MAX_VOLUME_EUR.toLocaleString('it-IT')} € di vendite.</span>
+          </p>
+          <p>
+            Simulazione con IVA al 22%. Compensi e punti sono calcolati sulle vendite al netto
+            dell&apos;IVA effettiva.
           </p>
           <p>
             Simulazione matematica, non promessa di guadagno. I punti sono solo informativi. I

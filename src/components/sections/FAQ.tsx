@@ -203,7 +203,7 @@ const faqsByCategory: Record<CategoryKey, FAQItem[]> = {
     {
       question: "Cos'è il Programma Partner?",
       answer:
-        "È il programma di affiliazione di AV-INVEST Research: puoi promuovere i prodotti idonei con un link personale e ricevere una commissione del 10% sulle vendite valide concluse direttamente sul sito. L'iscrizione è gratuita ed è soggetta ad approvazione manuale. Non prevede compensi fissi, non impone obblighi di vendita e non promette guadagni garantiti. I punti informativi cumulativi (1 punto ogni 10 € di vendite valide) servono solo a mostrare i progressi: non sono convertibili in denaro e non prevedono premi, livelli o bonus.",
+        "È il programma di affiliazione di AV-INVEST Research: puoi promuovere i prodotti idonei con un link personale e ricevere una commissione del 10% sull'importo pagato al netto dell'IVA, sulle vendite valide concluse direttamente sul sito. L'iscrizione è gratuita ed è soggetta ad approvazione manuale. Non prevede compensi fissi, non impone obblighi di vendita e non promette guadagni garantiti. I punti informativi cumulativi (1 punto ogni 10 € di volume netto valido, arrotondato per difetto) servono solo a mostrare i progressi: non sono convertibili in denaro e non prevedono premi, livelli o bonus.",
     },
     {
       question: 'Chi può aderire?',
@@ -213,7 +213,7 @@ const faqsByCategory: Record<CategoryKey, FAQItem[]> = {
     {
       question: 'Quanto posso guadagnare?',
       answer:
-        "La commissione è pari al 10% sulle vendite valide dei prodotti idonei vendute direttamente sul sito tramite il tuo link personale. Non esiste alcun guadagno garantito né un importo minimo o massimo predeterminato: il maturato dipende esclusivamente dalle vendite effettivamente concluse e valide. AV-INVEST Research non promette né assicura risultati economici di alcun tipo.",
+        "La commissione è pari al 10% sull'importo effettivamente pagato, al netto dell'IVA rilevata da Stripe, per le vendite valide dei prodotti idonei vendute direttamente sul sito tramite il tuo link personale. Le commissioni Stripe non vengono sottratte dalla base commissionabile; per gli abbonamenti idonei la commissione matura solo sul primo pagamento, non sui rinnovi. Non esiste alcun guadagno garantito né un importo minimo o massimo predeterminato: il maturato dipende esclusivamente dalle vendite effettivamente concluse e valide. AV-INVEST Research non promette né assicura risultati economici di alcun tipo.",
     },
     {
       question: 'Come funziona il link personale?',
@@ -279,64 +279,62 @@ export default function FAQ() {
   }, []);
 
   return (
-    <section id="faq" className="relative py-14 sm:py-32 scroll-mt-28" aria-labelledby="faq-heading">
+    <section id="faq" className="relative py-12 sm:py-32 scroll-mt-28" aria-labelledby="faq-heading">
       <div className="container-page">
         <div className="mx-auto max-w-3xl text-center">
           <span className="eyebrow">FAQ</span>
-          <h2 id="faq-heading" className="mt-5 heading-lg">
+          <h2 id="faq-heading" className="mt-4 heading-lg sm:mt-5">
             Domande frequenti. <span className="text-av-green">Risposte chiare.</span>
           </h2>
-          <p className="mt-5 body-lg">
+          <p className="mt-4 body-lg sm:mt-5">
             Qui trovi le risposte alle domande più comuni sui nostri prodotti, gli acquisti e i servizi.
           </p>
         </div>
 
-        <div className="mx-auto mt-7 sm:mt-10 max-w-3xl w-full min-w-0">
-          <div className="w-full min-w-0 max-w-full overflow-hidden sm:contents">
-            <div
-              className="w-full min-w-0 overflow-x-auto scrollbar-hidden flex gap-2 pb-3 sm:overflow-visible sm:pb-0 sm:flex-wrap sm:justify-center"
-              role="tablist"
-              aria-label="Categorie FAQ"
-            >
-              {categories.map((cat) => {
-                const isActive = cat.key === active;
-                return (
-                  <button
-                    key={cat.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    aria-controls={`faq-panel-${cat.key}`}
-                    id={`faq-tab-${cat.key}`}
-                    onClick={() => setActive(cat.key)}
-                    className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-all duration-200 focus-visible:outline-av-green ${
+        <div className="mx-auto mt-6 sm:mt-10 max-w-3xl w-full min-w-0">
+          <div
+            className="grid w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-center"
+            role="tablist"
+            aria-label="Categorie FAQ"
+          >
+            {categories.map((cat) => {
+              const isActive = cat.key === active;
+              return (
+                <button
+                  key={cat.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls={`faq-panel-${cat.key}`}
+                  id={`faq-tab-${cat.key}`}
+                  onClick={() => setActive(cat.key)}
+                  className={`flex w-full items-center justify-center gap-1.5 rounded-full border px-2.5 py-2 text-center text-[11px] font-semibold uppercase tracking-wide transition-all duration-200 focus-visible:outline-av-green sm:w-auto sm:px-4 sm:py-2 sm:text-xs sm:tracking-wider ${
+                    isActive
+                      ? 'border-av-green-deep/60 bg-av-green/12 text-av-green shadow-glow-green-sm'
+                      : 'border-av-line bg-av-bg-2/70 text-av-muted hover:border-av-green-deep/40 hover:text-white hover:bg-av-surface'
+                  }`}
+                >
+                  {cat.label}
+                  <span
+                    className={`flex-none rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                       isActive
-                        ? 'border-av-green-deep/60 bg-av-green/12 text-av-green shadow-glow-green-sm'
-                        : 'border-av-line bg-av-bg-2/70 text-av-muted hover:border-av-green-deep/40 hover:text-white hover:bg-av-surface'
+                        ? 'bg-av-green/25 text-av-green'
+                        : 'bg-av-line text-av-muted'
                     }`}
+                    aria-hidden="true"
                   >
-                    {cat.label}
-                    <span
-                      className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                        isActive
-                          ? 'bg-av-green/25 text-av-green'
-                          : 'bg-av-line text-av-muted'
-                      }`}
-                      aria-hidden="true"
-                    >
-                      {faqsByCategory[cat.key]?.length ?? 0}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                    {faqsByCategory[cat.key]?.length ?? 0}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           <div
             id={`faq-panel-${active}`}
             role="tabpanel"
             aria-labelledby={`faq-tab-${active}`}
-            className="mt-7 sm:mt-9"
+            className="mt-6 sm:mt-9"
           >
             <Accordion items={visibleFaqs} />
           </div>
