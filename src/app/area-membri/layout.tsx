@@ -5,21 +5,14 @@ import Image from 'next/image';
 import { auth, signOut } from '@/auth';
 import { isAdminSession } from '@/lib/auth/admin';
 import SwitchAccountButton from '@/components/auth/SwitchAccountButton';
+import MemberNav from '@/components/layout/MemberNav';
 import {
   ArrowUpRight,
   Home,
-  LayoutDashboard,
-  CirclePlay,
-  UserCircle,
-  LifeBuoy,
   LogOut,
   UserRound,
   ShieldCheck,
-  Kanban,
   Info,
-  Package,
-  Ticket,
-  Handshake,
 } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -48,22 +41,6 @@ async function logoutAction() {
   await signOut({ redirectTo: '/' });
 }
 
-interface NavItem {
-  href: string;
-  label: string;
-  Icon: typeof Home;
-}
-
-const NAV: NavItem[] = [
-  { href: '/area-membri', label: 'Panoramica', Icon: LayoutDashboard },
-  { href: '/area-membri/percorsi', label: 'Videocorsi', Icon: CirclePlay },
-  { href: '/area-membri/prodotti', label: 'I miei prodotti', Icon: Package },
-  { href: '/area-membri/biglietti', label: 'I miei biglietti', Icon: Ticket },
-  { href: '/area-membri/partner', label: 'Partner', Icon: Handshake },
-  { href: '/area-membri/profilo', label: 'Profilo e sicurezza', Icon: UserCircle },
-  { href: '/area-membri/assistenza', label: 'Assistenza', Icon: LifeBuoy },
-];
-
 export default async function MemberAreaLayout({
   children,
 }: {
@@ -74,16 +51,6 @@ export default async function MemberAreaLayout({
   const email = session?.user?.email || '';
   const image = session?.user?.image;
   const isAdmin = isAdminSession(session);
-
-  const adminNavExtra: NavItem[] = isAdmin
-    ? [
-        {
-          href: '/admin',
-          label: 'Gestione contenuti',
-          Icon: Kanban,
-        },
-      ]
-    : [];
 
   return (
     <div className="relative min-h-screen pt-24 pb-16">
@@ -174,31 +141,7 @@ export default async function MemberAreaLayout({
           </div>
 
           <div className="mt-4 border-t border-av-line pt-4">
-            <nav
-              aria-label="Area membri - Navigazione"
-              className="flex flex-wrap gap-1.5 sm:gap-2"
-            >
-              {NAV.map(({ href, label, Icon }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className="inline-flex items-center gap-2 rounded-xl border border-av-line bg-av-bg-2/50 px-3 py-2 text-sm font-medium text-av-muted transition-colors hover:border-av-green-deep/50 hover:text-white"
-                >
-                  <Icon className="h-4 w-4 flex-none text-av-green" />
-                  <span className="whitespace-nowrap">{label}</span>
-                </Link>
-              ))}
-              {adminNavExtra.map(({ href, label, Icon }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className="inline-flex items-center gap-2 rounded-xl border border-av-green-deep/60 bg-av-green/10 px-3 py-2 text-sm font-semibold text-av-green transition-colors hover:bg-av-green/15 hover:text-white"
-                >
-                  <Icon className="h-4 w-4 flex-none" />
-                  <span className="whitespace-nowrap">{label}</span>
-                </Link>
-              ))}
-            </nav>
+            <MemberNav isAdmin={isAdmin} />
             <p className="mt-3 flex items-start gap-2 text-[11px] leading-relaxed text-av-muted/90">
               <Info className="mt-0.5 h-3.5 w-3.5 flex-none text-av-green" />
               I corsi acquistati sono associati all&apos;account utilizzato per

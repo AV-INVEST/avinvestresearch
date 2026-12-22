@@ -32,7 +32,7 @@ export default function OltreIlGrafico({
         className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,rgba(201,169,97,0.08),transparent_60%)]"
       />
       <div className="container-page">
-        <div className="grid items-center gap-8 lg:grid-cols-12">
+        <div className="grid items-center gap-6 sm:gap-8 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <span className="eyebrow !border-[#C9A961]/50 !bg-[#C9A961]/10 !text-[#E4CE96]">
               <Feather className="h-3.5 w-3.5" />
@@ -47,11 +47,8 @@ export default function OltreIlGrafico({
             <p className="mt-3 text-base sm:text-lg text-av-muted font-medium leading-snug">
               {og.tagline}
             </p>
-            <p className="mt-3 text-sm text-av-muted/95 sm:text-base leading-relaxed max-w-xl">
-              {og.logline}
-            </p>
 
-            <div className="mt-6 flex flex-wrap items-center gap-4 sm:gap-6">
+            <div className="mt-5 flex flex-wrap items-center gap-4 sm:mt-6 sm:gap-6">
               <div className="flex items-baseline gap-2">
                 <span className="font-display text-4xl sm:text-5xl font-semibold text-[#E4CE96]">
                   14,90
@@ -70,7 +67,7 @@ export default function OltreIlGrafico({
               </ul>
             </div>
 
-            <div className="mt-6">
+            <div className="mt-5">
               {owned ? (
                 <div className="w-full max-w-md space-y-3">
                   <div className="flex flex-wrap items-center gap-3">
@@ -142,8 +139,8 @@ export default function OltreIlGrafico({
                   'radial-gradient(700px 300px at 100% 0%, rgba(201,169,97,0.10), transparent 60%)',
               }}
             >
-              <div className="relative p-5 sm:p-6">
-                <div className="relative mx-auto w-full max-w-[260px]">
+              <div className="relative p-4 sm:p-6">
+                <div className="relative mx-auto w-full max-w-[210px] sm:max-w-[260px]">
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute -inset-5 -z-10 rounded-[2rem] bg-[radial-gradient(circle_at_50%_20%,rgba(201,169,97,0.22),transparent_65%)] blur-lg"

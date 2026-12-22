@@ -160,24 +160,11 @@ export default function PerformanceSection() {
                     key={e.id}
                     className="group relative overflow-hidden rounded-2xl border border-av-line bg-av-bg-2/60 p-3.5 transition-colors hover:border-av-green-deep/60 sm:p-5"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="grid h-9 w-9 flex-none place-items-center rounded-xl border border-av-green-deep/50 bg-av-green/10 text-av-green transition-all group-hover:shadow-glow-green-sm sm:h-11 sm:w-11">
-                        <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
-                      </div>
-                      {isPercent ? (
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider sm:px-2.5 sm:py-1 ${
-                            e.positive
-                              ? 'bg-av-green/10 text-av-green'
-                              : 'bg-red-500/10 text-red-300'
-                          }`}
-                        >
-                          {e.positive ? 'Positivo' : 'Dato'}
-                        </span>
-                      ) : null}
+                    <div className="grid h-9 w-9 flex-none place-items-center rounded-xl border border-av-green-deep/50 bg-av-green/10 text-av-green transition-all group-hover:shadow-glow-green-sm sm:h-11 sm:w-11">
+                      <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
                     <div className="mt-3 sm:mt-5">
-                      <div className="flex items-baseline gap-1 text-2xl sm:text-4xl">
+                      <div className="flex min-w-0 items-baseline gap-1 text-[1.6rem] leading-none sm:text-4xl">
                         <AnimatedNumber
                           target={e.value}
                           decimals={e.suffix === '%' ? 2 : 0}
@@ -201,25 +188,17 @@ export default function PerformanceSection() {
               })}
             </div>
 
-            <div className="mt-6 flex flex-col items-start justify-between gap-3 rounded-2xl border border-av-green-deep/30 bg-av-green/[0.04] p-4 sm:mt-7 sm:flex-row sm:items-center sm:gap-4 sm:p-6">
-              <div className="flex items-start gap-3">
-                <span className="grid h-9 w-9 flex-none place-items-center rounded-xl bg-av-green/10 text-av-green sm:h-10 sm:w-10">
-                  <AlertTriangle className="h-4 w-4 sm:h-5 sm:w-5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="font-display text-sm font-semibold text-white sm:text-lg">
-                    {siteConfig.performance.disclaimer}
-                  </p>
-                  <p className="mt-2 text-xs text-av-muted sm:text-sm">
-                    <LastUpdatedLabel prefix="Dati del portafoglio pubblico AV-INVEST, rilevati il " suffix="." />
-                  </p>
-                </div>
-              </div>
-              <div className="flex-none">
-                <span className="inline-flex items-center gap-2 rounded-full border border-av-line bg-av-bg/60 px-3 py-1.5 text-xs text-av-muted sm:text-sm">
-                  <span className="h-1.5 w-1.5 rounded-full bg-av-green/80" />
-                  Valori statici, nessun collegamento live al conto
-                </span>
+            <div className="mt-6 flex items-start gap-3 rounded-2xl border border-av-green-deep/30 bg-av-green/[0.04] p-4 sm:mt-7 sm:p-6">
+              <span className="grid h-9 w-9 flex-none place-items-center rounded-xl bg-av-green/10 text-av-green sm:h-10 sm:w-10">
+                <AlertTriangle className="h-4 w-4 sm:h-5 sm:w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="font-display text-sm font-semibold text-white sm:text-lg">
+                  {siteConfig.performance.disclaimer}
+                </p>
+                <p className="mt-2 text-xs text-av-muted sm:text-sm">
+                  <LastUpdatedLabel prefix="Dati statici del portafoglio pubblico AV-INVEST al " suffix="." />
+                </p>
               </div>
             </div>
           </GlassCard>

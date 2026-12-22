@@ -141,9 +141,6 @@ export default function TradingStarter({
                           </p>
                         </div>
                       </div>
-                      <span className="chip chip-green flex-none !py-1 !text-[11px]">
-                        ENTRY-LEVEL
-                      </span>
                     </div>
                     <div className="grid gap-2.5 mt-4 sm:mt-5">
                       <div className="flex items-center gap-3 rounded-xl border border-av-line bg-av-bg-2/50 px-3.5 py-2.5">

@@ -5,7 +5,6 @@ import { redirect } from 'next/navigation';
 import { auth, signOut } from '@/auth';
 import { siteConfig } from '@/config/siteConfig';
 import GlassCard from '@/components/ui/GlassCard';
-import ResearchClubCheckoutButton from '@/components/sections/ResearchClubCheckoutButton';
 import { prisma, isDatabaseConfigured } from '@/lib/db/prisma';
 import { normalizeEmail } from '@/lib/stripe/normalize';
 import { productTitleBySlug } from '@/lib/stripe/pricing';
@@ -29,7 +28,6 @@ import {
   AlertTriangle,
   Sparkles,
   CreditCard,
-  XCircle,
   Package,
   Ticket,
 } from 'lucide-react';
@@ -250,96 +248,84 @@ export default async function ProfiloPage() {
         </div>
       </div>
 
-      <section aria-labelledby="research-club-title">
-        <GlassCard className="overflow-hidden border-[#C9A961]/20 bg-gradient-to-br from-[#C9A961]/[0.04] via-transparent to-transparent p-5 sm:p-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-start gap-3 min-w-0 flex-1">
-              <span className="grid h-11 w-11 flex-none place-items-center rounded-xl border border-[#C9A961]/40 bg-[#C9A961]/10 text-[#D4B46A]">
-                <Sparkles className="h-5 w-5" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2
-                    id="research-club-title"
-                    className="font-display text-lg font-semibold text-white"
-                  >
-                    AV Research Club
-                  </h2>
-                  {rcEntitlement?.status === 'active' ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-av-green-deep/50 bg-av-green/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-av-green">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      ATTIVO
-                    </span>
-                  ) : rcEntitlement?.status === 'cancel_at_period_end' ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
-                      RINNOVO DISATTIVATO
-                    </span>
-                  ) : rcEntitlement?.status === 'payment_problem' ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-red-300">
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                      PAGAMENTO PROBLEMA
-                    </span>
-                  ) : rcEntitlement?.status === 'ended' ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-av-line bg-av-bg-2/60 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-av-muted">
-                      <XCircle className="h-3.5 w-3.5" />
-                      SCADUTO
-                    </span>
+      {rcEntitlement &&
+      (rcEntitlement.status === 'active' ||
+        rcEntitlement.status === 'cancel_at_period_end' ||
+        rcEntitlement.status === 'payment_problem') ? (
+        <section aria-labelledby="research-club-title">
+          <GlassCard className="overflow-hidden border-[#C9A961]/20 bg-gradient-to-br from-[#C9A961]/[0.04] via-transparent to-transparent p-5 sm:p-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex items-start gap-3 min-w-0 flex-1">
+                <span className="grid h-11 w-11 flex-none place-items-center rounded-xl border border-[#C9A961]/40 bg-[#C9A961]/10 text-[#D4B46A]">
+                  <Sparkles className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2
+                      id="research-club-title"
+                      className="font-display text-lg font-semibold text-white"
+                    >
+                      AV Research Club
+                    </h2>
+                    {rcEntitlement.status === 'active' ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-av-green-deep/50 bg-av-green/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-av-green">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        ATTIVO
+                      </span>
+                    ) : rcEntitlement.status === 'cancel_at_period_end' ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                        RINNOVO DISATTIVATO
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-red-300">
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                        PAGAMENTO PROBLEMA
+                      </span>
+                    )}
+                  </div>
+                  {rcEntitlement.status === 'active' ? (
+                    <p className="mt-1 text-sm leading-relaxed text-av-muted">
+                      Abbonamento attivo. Il rinnovo automatico &egrave; attivo.
+                    </p>
+                  ) : rcEntitlement.status === 'cancel_at_period_end' ? (
+                    <p className="mt-1 text-sm leading-relaxed text-av-muted">
+                      Accesso attivo fino al{' '}
+                      <span className="font-medium text-white">
+                        {rcEntitlement.nextDate?.toLocaleDateString('it-IT', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: 'numeric',
+                        })}
+                      </span>
+                      . Il rinnovo automatico &egrave; stato disattivato. Nessun nuovo addebito sar&agrave; effettuato.
+                    </p>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-av-line bg-av-bg-2/60 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-av-muted">
-                      NESSUN ABBONAMENTO
-                    </span>
+                    <p className="mt-1 text-sm leading-relaxed text-av-muted">
+                      {rcEntitlement.message}
+                    </p>
                   )}
+                  {rcEntitlement.nextDate && rcEntitlement.status !== 'cancel_at_period_end' ? (
+                    <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-av-line bg-av-bg-2/60 px-3 py-1 text-xs text-av-muted">
+                      <CalendarDays className="h-3.5 w-3.5 text-[#C9A961]" />
+                      Prossimo rinnovo:{' '}
+                      <time className="font-medium text-white" dateTime={rcEntitlement.nextDate.toISOString()}>
+                        {rcEntitlement.nextDate.toLocaleDateString('it-IT', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: 'numeric',
+                        })}
+                      </time>
+                    </p>
+                  ) : null}
                 </div>
-                {rcEntitlement?.status === 'active' ? (
-                  <p className="mt-1 text-sm leading-relaxed text-av-muted">
-                    Abbonamento attivo. Il rinnovo automatico &egrave; attivo.
-                  </p>
-                ) : rcEntitlement?.status === 'cancel_at_period_end' ? (
-                  <p className="mt-1 text-sm leading-relaxed text-av-muted">
-                    Accesso attivo fino al{' '}
-                    <span className="font-medium text-white">
-                      {rcEntitlement.nextDate?.toLocaleDateString('it-IT', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        year: 'numeric',
-                      })}
-                    </span>
-                    . Il rinnovo automatico &egrave; stato disattivato. Nessun nuovo addebito sar&agrave; effettuato.
-                  </p>
-                ) : rcEntitlement?.status === 'none' || !rcEntitlement ? (
-                  <p className="mt-1 text-sm leading-relaxed text-av-muted">
-                    Analisi e ricerche di mercato riservate ai membri. Abbonamento ricorrente 19,90 €/mese.
-                  </p>
-                ) : (
-                  <p className="mt-1 text-sm leading-relaxed text-av-muted">
-                    {rcEntitlement.message}
-                  </p>
-                )}
-                {rcEntitlement?.nextDate && rcEntitlement.status !== 'none' && rcEntitlement.status !== 'cancel_at_period_end' ? (
-                  <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-av-line bg-av-bg-2/60 px-3 py-1 text-xs text-av-muted">
-                    <CalendarDays className="h-3.5 w-3.5 text-[#C9A961]" />
-                    {rcEntitlement.status === 'ended'
-                      ? 'Accesso disponibile fino al '
-                      : 'Prossimo rinnovo: '}
-                    <time className="font-medium text-white" dateTime={rcEntitlement.nextDate.toISOString()}>
-                      {rcEntitlement.nextDate.toLocaleDateString('it-IT', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        year: 'numeric',
-                      })}
-                    </time>
-                  </p>
-                ) : null}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end">
+                <span className="font-display text-2xl font-semibold text-white">
+                  19,90 <span className="text-base text-av-muted">€/mese</span>
+                </span>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-              <span className="font-display text-2xl font-semibold text-white">
-                19,90 <span className="text-base text-av-muted">€/mese</span>
-              </span>
-            </div>
-          </div>
 
-          {rcEntitlement?.status === 'active' || rcEntitlement?.status === 'cancel_at_period_end' || rcEntitlement?.status === 'payment_problem' ? (
             <div className="mt-5 flex flex-wrap gap-3">
               <form action="/api/stripe/customer-portal" method="POST">
                 <button
@@ -358,26 +344,17 @@ export default async function ProfiloPage() {
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
-          ) : (
-            <div className="mt-5 flex flex-wrap gap-3">
-              <div className="max-w-sm">
-                <ResearchClubCheckoutButton
-                  label="full"
-                  returnTo="/area-membri/profilo#research-club"
-                />
-              </div>
-            </div>
-          )}
-        </GlassCard>
-      </section>
+          </GlassCard>
+        </section>
+      ) : null}
 
       <section aria-labelledby="danger-zone-title">
         <GlassCard className="overflow-hidden border-red-500/20 bg-red-500/[0.02] p-5 sm:p-6">
-          <div className="flex items-start gap-3">
+          <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:items-start sm:text-left">
             <span className="grid h-11 w-11 flex-none place-items-center rounded-xl border border-red-500/30 bg-red-500/10 text-red-300">
               <ShieldAlert className="h-5 w-5" />
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="w-full min-w-0 sm:flex-1">
               <h2
                 id="danger-zone-title"
                 className="font-display text-lg font-semibold text-white"
@@ -404,7 +381,7 @@ export default async function ProfiloPage() {
                   secondo la Privacy Policy.
                 </li>
               </ul>
-              <div className="mt-5 flex flex-wrap gap-3">
+              <div className="mt-5 flex flex-wrap justify-center gap-3 sm:justify-start">
                 <a
                   href={deleteMailto}
                   className="btn-ghost border-red-500/40 text-red-200 hover:border-red-500/60 hover:text-white !py-2.5 !px-4 text-sm items-center justify-center gap-2"

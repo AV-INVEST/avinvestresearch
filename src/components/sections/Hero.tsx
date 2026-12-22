@@ -22,12 +22,12 @@ export default function Hero() {
         <div className="grid items-center gap-10 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <div className="animate-fade-in-up">
-              <span className="eyebrow">
+              <span className="eyebrow whitespace-nowrap">
                 <span className="relative flex h-2 w-2">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-av-green opacity-75" />
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-av-green" />
                 </span>
-                Formazione finanziaria strutturata
+                Formazione finanziaria
               </span>
             </div>
 

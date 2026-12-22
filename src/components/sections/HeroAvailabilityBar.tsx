@@ -29,9 +29,6 @@ const ENTRIES: Entry[] = [
   { key: 'trading-lab', kind: 'seat', name: 'AV Trading Lab', href: '/#percorsi', tone: 'gold' },
 ];
 
-/** Chip originari mostrati quando non c'è alcuna disponibilità da comunicare. */
-const PILLARS = ['Metodo', 'Dati', 'Disciplina'];
-
 interface Item extends Entry {
   label: string;
   closed: boolean;
@@ -62,16 +59,7 @@ export default function HeroAvailabilityBar() {
   const items = resolveItems(sales.products);
 
   if (items.length === 0) {
-    return (
-      <div className="mt-10 flex flex-wrap items-center gap-2 animate-fade-in-up [animation-delay:500ms]">
-        {PILLARS.map((p) => (
-          <span key={p} className="chip">
-            <span className="h-1.5 w-1.5 rounded-full bg-av-green" />
-            {p}
-          </span>
-        ))}
-      </div>
-    );
+    return null;
   }
 
   return (
