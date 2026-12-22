@@ -264,7 +264,8 @@ export function researchClubEntitlementFromSubscription(
   if (!sub) return RESEARCH_CLUB_DEFAULT;
   const now = new Date();
   const periodEnd = sub.currentPeriodEnd ?? null;
-  const withinPeriod = periodEnd ? periodEnd.getTime() > now.getTime() : false;
+  const hasPeriodEnd = periodEnd !== null;
+  const withinPeriod = hasPeriodEnd ? periodEnd.getTime() > now.getTime() : false;
   const paymentProblem = sub.paymentProblem === true;
   const status = sub.status;
 
@@ -281,12 +282,18 @@ export function researchClubEntitlementFromSubscription(
   }
 
   if (sub.cancelAtPeriodEnd) {
+    // Disdetta programmata: il periodo pagato è ancora valido (oppure la sua
+    // scadenza non è nota) -> accesso consentito fino a fine periodo.
+    // Se invece la scadenza è certa e già trascorsa, l'abbonamento è di fatto
+    // concluso: stato `ended` e nessun accesso. Senza una data di scadenza non
+    // presumiamo la fine del periodo.
+    const stillPaid = !hasPeriodEnd || withinPeriod;
     return {
-      status: 'cancel_at_period_end',
-      accessGranted: withinPeriod,
-      message: withinPeriod
+      status: stillPaid ? 'cancel_at_period_end' : 'ended',
+      accessGranted: stillPaid,
+      message: stillPaid
         ? 'Rinnovo automatico disattivato. L\u2019accesso resta attivo fino alla fine del periodo pagato.'
-        : 'Periodo pagato concluso.',
+        : 'Abbonamento terminato. Rinnova per continuare ad accedere alle ricerche.',
       nextDate: periodEnd,
       stripeCustomerId: sub.stripeCustomerId ?? null,
       stripeSubscriptionId: sub.stripeSubscriptionId ?? null,

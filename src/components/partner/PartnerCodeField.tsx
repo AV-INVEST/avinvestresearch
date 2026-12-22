@@ -2,27 +2,24 @@
 
 import { useState } from 'react';
 import { BadgePercent, ChevronDown, X } from 'lucide-react';
+import {
+  PARTNER_CODE_PREFIX,
+  extractPartnerCodeBody,
+  toFullPartnerCode,
+  isPartnerCodeValid,
+} from '@/lib/partner/code-input';
+
+export { normalizePartnerCode, isPartnerCodeValid } from '@/lib/partner/code-input';
 
 /**
  * Campo facoltativo "Hai un codice Partner?" riusato dai checkout idonei.
  *
- * Il codice NON è un coupon e non modifica il prezzo: è un semplice
- * riferimento di attribuzione verificato lato server alla creazione della
- * sessione di pagamento. La verifica autorevole resta sempre sul server;
- * qui è applicato solo un riscontro locale immediato sul formato.
+ * Il prefisso `AVP-` è fisso e non modificabile: l'utente digita soltanto gli
+ * 8 caratteri successivi. Il codice NON è un coupon e non modifica il prezzo:
+ * è un semplice riferimento di attribuzione verificato lato server alla
+ * creazione della sessione di pagamento. Qui è applicato solo un riscontro
+ * locale sul FORMATO (non sull'esistenza del Partner).
  */
-
-const PARTNER_CODE_RE = /^[A-Z0-9-]{4,32}$/;
-
-/** Normalizza localmente un codice Partner (spazi rimossi, maiuscolo). */
-export function normalizePartnerCode(raw: string): string {
-  return raw.replace(/\s+/g, '').toUpperCase();
-}
-
-/** Verifica locale del formato del codice Partner (4-32 tra lettere, numeri, trattini). */
-export function isPartnerCodeValid(raw: string): boolean {
-  return PARTNER_CODE_RE.test(normalizePartnerCode(raw));
-}
 
 interface PartnerCodeFieldProps {
   value: string;
@@ -42,9 +39,15 @@ export default function PartnerCodeField({
   const fieldId = `${idPrefix}-partner-code`;
   const helpId = `${idPrefix}-partner-code-help`;
   const panelId = `${idPrefix}-partner-code-panel`;
-  const normalized = normalizePartnerCode(value);
-  const empty = normalized.length === 0;
-  const invalid = !empty && !PARTNER_CODE_RE.test(normalized);
+  const body = extractPartnerCodeBody(value);
+  const fullCode = toFullPartnerCode(body);
+  const empty = body.length === 0;
+  const invalid = !empty && !isPartnerCodeValid(fullCode);
+
+  const handleChange = (raw: string) => {
+    const nextBody = extractPartnerCodeBody(raw);
+    onChange(nextBody ? toFullPartnerCode(nextBody) : '');
+  };
 
   return (
     <div className="rounded-xl border border-av-line bg-av-bg-2/40">
@@ -53,14 +56,14 @@ export default function PartnerCodeField({
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-controls={panelId}
-        className="flex w-full items-center justify-between gap-2 px-3.5 py-3 text-left"
+        className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
       >
-        <span className="flex min-w-0 items-center gap-2 text-sm text-white/90">
+        <span className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-white sm:text-sm">
           <BadgePercent className="h-4 w-4 flex-none text-av-green" />
           <span className="truncate">Hai un codice Partner?</span>
           {!empty ? (
-            <span className="flex-none rounded-full border border-av-green-deep/40 bg-av-green/10 px-2 py-0.5 text-[11px] font-medium text-av-green">
-              {normalized}
+            <span className="flex-none rounded-full border border-av-green-deep/40 bg-av-green/10 px-2 py-0.5 font-mono text-[11px] font-medium text-av-green">
+              {fullCode}
             </span>
           ) : null}
         </span>
@@ -69,31 +72,42 @@ export default function PartnerCodeField({
         />
       </button>
       {open ? (
-        <div id={panelId} className="border-t border-av-line/60 px-3.5 py-3">
-          <p id={helpId} className="text-xs leading-relaxed text-av-muted">
-            Attribuisci volontariamente questo acquisto al Partner indicato, senza alcun costo
-            aggiuntivo. Il codice non è un coupon e non modifica il prezzo.
+        <div id={panelId} className="border-t border-av-line/60 px-3 py-2.5">
+          <p id={helpId} className="text-[11px] leading-snug text-av-muted">
+            Facoltativo. Supporta un Partner senza costi aggiuntivi. Il codice non modifica il prezzo.
           </p>
-          <div className="mt-2 flex items-center gap-2">
-            <input
-              id={fieldId}
-              aria-label="Codice Partner"
-              type="text"
-              inputMode="text"
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              maxLength={32}
-              value={value}
-              disabled={disabled}
-              onChange={(e) => onChange(e.target.value.toUpperCase())}
-              aria-describedby={helpId}
-              aria-invalid={invalid}
-              placeholder="Es. AVP-XXXXXXX"
-              className={`min-w-0 flex-1 rounded-lg border bg-av-bg/70 px-3 py-2 text-sm text-white outline-none transition placeholder:text-av-muted/60 disabled:opacity-50 ${
-                invalid ? 'border-red-500/50 focus:border-red-400' : 'border-av-line focus:border-av-green-deep/60'
+          <div className="mt-1.5 flex items-center gap-2">
+            <div
+              className={`flex min-w-0 flex-1 items-center rounded-lg border bg-av-bg/70 transition ${
+                invalid
+                  ? 'border-red-500/50 focus-within:border-red-400'
+                  : 'border-av-line focus-within:border-av-green-deep/60'
               }`}
-            />
+            >
+              <span
+                aria-hidden="true"
+                className="pl-3 pr-0.5 text-sm font-semibold tracking-wide text-av-muted select-none"
+              >
+                {PARTNER_CODE_PREFIX}
+              </span>
+              <input
+                id={fieldId}
+                aria-label="Codice Partner (8 caratteri dopo AVP-)"
+                type="text"
+                inputMode="text"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                maxLength={8}
+                value={body}
+                disabled={disabled}
+                onChange={(e) => handleChange(e.target.value)}
+                aria-describedby={helpId}
+                aria-invalid={invalid}
+                placeholder="XXXXXXXX"
+                className="min-w-0 flex-1 bg-transparent py-2 pr-3 font-mono text-sm uppercase tracking-wide text-white outline-none placeholder:text-av-muted/60 disabled:opacity-50"
+              />
+            </div>
             {!empty ? (
               <button
                 type="button"
@@ -107,14 +121,14 @@ export default function PartnerCodeField({
             ) : null}
           </div>
           <p
-            className={`mt-2 text-xs ${invalid ? 'text-red-300' : 'text-av-muted/80'}`}
+            className={`mt-1.5 text-[11px] leading-snug ${invalid ? 'text-red-300' : 'text-av-muted/80'}`}
             aria-live="polite"
           >
             {invalid
-              ? 'Codice non valido: usa 4-32 caratteri tra lettere, numeri e trattini.'
+              ? 'Formato non valido: servono 8 caratteri dopo AVP-.'
               : empty
-                ? 'Codice facoltativo.'
-                : 'Codice pronto: verrà verificato al momento del pagamento.'}
+                ? 'Puoi procedere anche senza codice.'
+                : 'Formato valido. La verifica del Partner avviene al momento del pagamento.'}
           </p>
         </div>
       ) : null}

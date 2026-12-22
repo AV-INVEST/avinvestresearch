@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import PartnerCodeField, { isPartnerCodeValid, normalizePartnerCode } from '@/components/partner/PartnerCodeField';
+import { useBodyScrollLock } from '@/lib/use-body-scroll-lock';
 
 type ButtonState = 'idle' | 'loading' | 'error';
 type LabelVariant = 'buy' | 'resume';
@@ -132,13 +133,10 @@ export default function TradingStarterCheckoutButton({
       if (e.key === 'Escape') closeModal();
     };
     document.addEventListener('keydown', onKey);
-    const { overflow } = document.body.style;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-    };
+    return () => document.removeEventListener('keydown', onKey);
   }, [modalOpen, closeModal]);
+
+  useBodyScrollLock(modalOpen);
 
   const isLoading = state === 'loading';
   const hasError = state === 'error';
@@ -198,7 +196,7 @@ export default function TradingStarterCheckoutButton({
                 aria-modal="true"
                 aria-labelledby="trading-starter-consent-title"
                 aria-describedby="trading-starter-consent-desc"
-                className="relative z-10 flex w-full max-w-lg max-h-[86dvh] sm:max-h-[92vh] flex-col overflow-hidden rounded-2xl border border-av-line bg-av-surface p-4 sm:p-6 shadow-2xl animate-fade-in-up focus:outline-none"
+                className="relative z-10 flex w-full max-w-lg max-h-[90dvh] sm:max-h-[92vh] flex-col overflow-hidden rounded-2xl border border-av-line bg-av-surface p-3.5 sm:p-6 shadow-2xl animate-fade-in-up focus:outline-none"
                 tabIndex={-1}
               >
                 <div className="flex flex-none items-start justify-between gap-2 sm:gap-3">
@@ -221,18 +219,18 @@ export default function TradingStarterCheckoutButton({
                     <X className="h-4 w-4" />
                   </button>
                 </div>
-                <div className="mt-3 min-h-0 flex-1 overflow-y-auto pr-0.5 sm:mt-4">
+                <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5 sm:mt-4">
                   <p
                     id="trading-starter-consent-desc"
-                    className="text-sm leading-relaxed text-av-muted"
+                    className="max-sm:hidden text-sm leading-relaxed text-av-muted"
                   >
                     Conferma le dichiarazioni obbligatorie per procedere al pagamento.
                   </p>
 
-                  <div className="mt-4 space-y-2.5 sm:mt-5 sm:space-y-3">
+                  <div className="mt-3 space-y-2 sm:mt-5 sm:space-y-3">
                     <label
                       htmlFor="trading-starter-consent-terms"
-                      className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3.5 transition sm:gap-3 sm:p-4 ${
+                      className={`flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 transition sm:gap-3 sm:p-4 ${
                         acceptTerms
                           ? 'border-av-green-deep/60 bg-av-green/10'
                           : 'border-av-line bg-av-bg-2/50 hover:border-white/15'
@@ -246,7 +244,7 @@ export default function TradingStarterCheckoutButton({
                         aria-required="true"
                         className="mt-0.5 h-4 w-4 flex-none accent-av-green"
                       />
-                      <span className="text-sm leading-relaxed text-white/90">
+                      <span className="text-[13px] leading-snug text-white/90 sm:text-sm sm:leading-relaxed">
                         Dichiaro di avere almeno 18 anni, ho letto e accetto i{' '}
                         <a
                           href="/termini"
@@ -271,7 +269,7 @@ export default function TradingStarterCheckoutButton({
 
                     <label
                       htmlFor="trading-starter-consent-digital"
-                      className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3.5 transition sm:gap-3 sm:p-4 ${
+                      className={`flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 transition sm:gap-3 sm:p-4 ${
                         acceptDigital
                           ? 'border-av-green-deep/60 bg-av-green/10'
                           : 'border-av-line bg-av-bg-2/50 hover:border-white/15'
@@ -285,13 +283,13 @@ export default function TradingStarterCheckoutButton({
                         aria-required="true"
                         className="mt-0.5 h-4 w-4 flex-none accent-av-green"
                       />
-                      <span className="text-sm leading-relaxed text-white/90">
+                      <span className="text-[13px] leading-snug text-white/90 sm:text-sm sm:leading-relaxed">
                         Richiedo l&rsquo;accesso immediato al contenuto digitale e riconosco che, con l&rsquo;inizio della fornitura, perdo il diritto di recesso nei casi previsti dalla legge.
                       </span>
                     </label>
                   </div>
 
-                  <div className="mt-3 sm:mt-4">
+                  <div className="mt-2.5 sm:mt-4">
                     <PartnerCodeField
                       idPrefix="trading-starter"
                       value={partnerCode}
@@ -321,7 +319,7 @@ export default function TradingStarterCheckoutButton({
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-none flex-row items-stretch gap-2 sm:mt-6 sm:items-center sm:justify-end sm:gap-3">
+                <div className="mt-3 flex flex-none flex-row items-stretch gap-2 sm:mt-6 sm:items-center sm:justify-end sm:gap-3">
                   <button
                     type="button"
                     onClick={closeModal}

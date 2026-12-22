@@ -16,6 +16,7 @@
     "lint": "next lint",
     "test:manual-grants": "node --import ./scripts/lib/register-ts-alias.mjs scripts/test-manual-grants-unit.mjs",
     "test:partner-economics": "node --import ./scripts/lib/register-ts-alias.mjs scripts/test-partner-economics-unit.mjs",
+    "test:research-club-partner-code": "node --import ./scripts/lib/register-ts-alias.mjs scripts/test-research-club-partner-code-unit.mjs",
     "test:staging": "node --import ./scripts/lib/register-ts-alias.mjs scripts/test-manual-grants-staging.mjs",
     "typecheck": "tsc --noEmit"
   },

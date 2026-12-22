@@ -7,6 +7,7 @@ import { useSession } from 'next-auth/react';
 import { AlertCircle, ArrowRight, CheckCircle2, CreditCard, Loader2, X } from 'lucide-react';
 import { LIVE_EVENT_PRICE_LABEL } from '@/lib/admin/live-event-shared';
 import PartnerCodeField, { isPartnerCodeValid, normalizePartnerCode } from '@/components/partner/PartnerCodeField';
+import { useBodyScrollLock } from '@/lib/use-body-scroll-lock';
 
 interface Props {
   eventId: string;
@@ -69,13 +70,10 @@ export default function LiveEventCheckoutButton({
       if (e.key === 'Escape') closeModal();
     };
     document.addEventListener('keydown', onKey);
-    const { overflow } = document.body.style;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-    };
+    return () => document.removeEventListener('keydown', onKey);
   }, [modalOpen, closeModal]);
+
+  useBodyScrollLock(modalOpen);
 
   const onSubmit = useCallback(async () => {
     if (!accept) return;
@@ -184,7 +182,7 @@ export default function LiveEventCheckoutButton({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="evt-consent-title"
-                className="relative z-10 flex w-full max-w-lg max-h-[86dvh] sm:max-h-[92vh] flex-col overflow-hidden rounded-2xl border border-[#C9A961]/25 bg-av-surface p-4 sm:p-6 shadow-2xl focus:outline-none"
+                className="relative z-10 flex w-full max-w-lg max-h-[90dvh] sm:max-h-[92vh] flex-col overflow-hidden rounded-2xl border border-[#C9A961]/25 bg-av-surface p-3.5 sm:p-6 shadow-2xl focus:outline-none"
                 tabIndex={-1}
               >
                 <div className="flex flex-none items-start justify-between gap-3">
@@ -205,8 +203,8 @@ export default function LiveEventCheckoutButton({
                   </button>
                 </div>
 
-                <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-0.5">
-                  <p className="text-sm leading-relaxed text-av-muted">
+                <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5">
+                  <p className="text-[13px] leading-snug text-av-muted sm:text-sm sm:leading-relaxed">
                     Il biglietto è personale e non trasferibile, valido per un solo account e per
                     questo evento. L’accesso a Google Meet sarà disponibile nell’area membri da 60
                     minuti prima dell’inizio.
@@ -214,7 +212,7 @@ export default function LiveEventCheckoutButton({
 
                   <label
                     htmlFor="evt-consent-terms"
-                    className={`mt-4 flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition sm:p-4 ${
+                    className={`mt-3 flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 transition sm:gap-3 sm:p-4 ${
                       accept ? 'border-[#C9A961]/60 bg-[#C9A961]/10' : 'border-av-line bg-av-bg-2/50 hover:border-white/15'
                     }`}
                   >
@@ -226,7 +224,7 @@ export default function LiveEventCheckoutButton({
                       aria-required="true"
                       className="mt-0.5 h-4 w-4 flex-none accent-[#C9A961]"
                     />
-                    <span className="text-sm leading-relaxed text-white/90">
+                    <span className="text-[13px] leading-snug text-white/90 sm:text-sm sm:leading-relaxed">
                       Dichiaro di avere almeno 18 anni, ho letto e accetto i{' '}
                       <a href="/termini" target="_blank" rel="noreferrer" className="underline decoration-[#C9A961]/70 underline-offset-2 hover:text-[#E4CE96]">
                         Termini e condizioni
@@ -239,7 +237,7 @@ export default function LiveEventCheckoutButton({
                     </span>
                   </label>
 
-                  <div className="mt-3 sm:mt-4">
+                  <div className="mt-2.5 sm:mt-4">
                     <PartnerCodeField
                       idPrefix="live-event"
                       value={partnerCode}
@@ -261,7 +259,7 @@ export default function LiveEventCheckoutButton({
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-none flex-row items-stretch gap-2 sm:mt-6 sm:items-center sm:justify-end sm:gap-3">
+                <div className="mt-3 flex flex-none flex-row items-stretch gap-2 sm:mt-6 sm:items-center sm:justify-end sm:gap-3">
                   <button
                     type="button"
                     onClick={closeModal}
