@@ -576,6 +576,7 @@ export async function submitPartnerApplication(
     if (!outcome.ok) return outcome;
 
     revalidatePath('/area-membri/partner');
+    revalidatePath('/admin/partner');
     return { ok: true, message: 'Richiesta inviata. Sarà verificata manualmente dall\u2019amministratore.' };
   } catch (err) {
     return {
@@ -748,6 +749,7 @@ export async function updateMyPartnerDetails(
     }
 
     revalidatePath('/area-membri/partner');
+    revalidatePath('/admin/partner');
     return { ok: true, message: 'Dati aggiornati.' };
   } catch (err) {
     return {

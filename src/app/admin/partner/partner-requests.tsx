@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
   Ban,
@@ -484,6 +485,31 @@ export default function PartnerRequests({ initial }: { initial: PartnerAdminList
   const [listPending, startList] = useTransition();
   const [detailPending, startDetail] = useTransition();
   const [actionPending, startAction] = useTransition();
+
+  const router = useRouter();
+  // Riferimento all'ultimo `initial` ricevuto dal server: permette di adottare
+  // elenco e contatori aggiornati solo a fronte di props effettivamente nuove,
+  // senza sovrascrivere la ricerca attiva né il dettaglio selezionato.
+  const serverInitialRef = useRef(initial);
+
+  useEffect(() => {
+    if (serverInitialRef.current === initial) return;
+    serverInitialRef.current = initial;
+    // Se è attiva una ricerca, i nuovi dati non filtrati non vanno applicati:
+    // l'elenco già filtrato e il dettaglio aperto restano invariati.
+    if (query.trim() === '') setData(initial);
+  }, [initial, query]);
+
+  // Aggiornamento all'accesso e al ritorno del focus sulla pagina Admin, senza
+  // polling continuo: `router.refresh()` ri-esegue il componente server e
+  // fornisce nuovi `initial`, che l'effetto precedente sincronizza nell'elenco.
+  useEffect(() => {
+    function onFocus() {
+      router.refresh();
+    }
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [router]);
 
   function runSearch(q: string) {
     setQuery(q);
