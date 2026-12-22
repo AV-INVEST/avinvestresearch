@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowRight,
   BadgeEuro,
+  BadgePercent,
   Banknote,
   Check,
   ChevronDown,
@@ -42,6 +43,7 @@ import {
   normalizeIban,
   normalizeVatNumber,
 } from '@/lib/partner/validation';
+import { PARTNER_CODE_PREFIX, extractPartnerCodeBody } from '@/lib/partner/code-input';
 import { submitPartnerApplication, updateMyPartnerDetails, requestPartnerPayout } from '@/lib/partner/partner-service';
 
 const STATUS_ACCENT: Record<PartnerStatus, string> = {
@@ -544,6 +546,43 @@ function ProfileForm({ view, includeBank }: { view: PartnerDashboardView; includ
   );
 }
 
+function CopyCode({ code }: { code: string | null }) {
+  const [copied, setCopied] = useState(false);
+  if (!code) {
+    return (
+      <p className="text-sm text-av-muted">Il codice Partner sar&agrave; disponibile dopo l&apos;attivazione.</p>
+    );
+  }
+  // Si copiano esclusivamente gli 8 caratteri personali, senza il prefisso `AVP-`.
+  const body = extractPartnerCodeBody(code);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(body);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <code className="min-w-0 flex-1 truncate rounded-xl border border-av-green-deep/40 bg-av-green/[0.06] px-3.5 py-2.5 font-mono text-base font-semibold tracking-wide sm:text-lg">
+        <span className="text-av-muted/70">{PARTNER_CODE_PREFIX}</span>
+        <span className="text-av-green">{body}</span>
+      </code>
+      <button
+        type="button"
+        onClick={copy}
+        aria-label="Copia il codice Partner (8 caratteri senza prefisso)"
+        className="btn-primary !py-2.5 !px-4 justify-center gap-2 text-sm shadow-glow-green-sm"
+      >
+        {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+        {copied ? 'Copiato' : 'Copia codice'}
+      </button>
+    </div>
+  );
+}
+
 function CopyLink({ link }: { link: string | null }) {
   const [copied, setCopied] = useState(false);
   if (!link) {
@@ -869,21 +908,23 @@ export default function PartnerDashboard({ view }: { view: PartnerDashboardView 
 
       {/* Stato affiliazione */}
       <div className="rounded-2xl border border-av-line bg-av-surface/60 p-4 backdrop-blur-xl sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-av-green">Stato affiliazione</p>
-            <span
-              className={`mt-2 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${
-                self ? STATUS_ACCENT[self.status] : 'border-av-line text-av-muted'
-              }`}
-            >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              {self ? PARTNER_STATUS_LABELS[self.status] : '—'}
-            </span>
-          </div>
-          <div className="min-w-0 text-right">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-av-muted">Codice Partner</p>
-            <p className="mt-2 font-mono text-sm text-white">{self?.partnerCode ?? '—'}</p>
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-av-green">Stato affiliazione</p>
+          <span
+            className={`mt-2 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${
+              self ? STATUS_ACCENT[self.status] : 'border-av-line text-av-muted'
+            }`}
+          >
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            {self ? PARTNER_STATUS_LABELS[self.status] : '—'}
+          </span>
+        </div>
+        <div className="mt-4 border-t border-av-line pt-4">
+          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-av-green">
+            <BadgePercent className="h-3.5 w-3.5" aria-hidden="true" /> Codice Partner
+          </p>
+          <div className="mt-2">
+            <CopyCode code={self?.partnerCode ?? null} />
           </div>
         </div>
         <div className="mt-4 border-t border-av-line pt-4">

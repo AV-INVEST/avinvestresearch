@@ -159,10 +159,9 @@ export default async function PartnerPage() {
             Diventa Partner <span className="text-av-green">AV Invest Research</span>
           </h1>
           <p className="mt-5 body-lg">
-            Promuovi i prodotti idonei con il tuo link personale. Iscrizione gratuita, nessun
-            compenso fisso e nessun obbligo di vendita: guadagni una commissione solo sulle vendite
-            valide effettivamente concluse, calcolata sull&apos;importo pagato al netto
-            dell&apos;IVA rilevata da Stripe.
+            Condividi il tuo codice Partner personale e accumula punti e commissioni sulle vendite
+            valide, calcolate al netto dell&apos;IVA rilevata da Stripe. Iscrizione gratuita, nessun
+            compenso fisso e nessun obbligo di vendita.
           </p>
 
           <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
