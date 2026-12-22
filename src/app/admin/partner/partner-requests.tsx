@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, useTransition, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import {
   AlertTriangle,
   Ban,
@@ -476,6 +476,8 @@ export default function PartnerRequests({ initial }: { initial: PartnerAdminList
   const [query, setQuery] = useState('');
   const [data, setData] = useState<PartnerAdminListResult>(initial);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Contatore delle richieste di dettaglio: invalida le risposte asincrone obsolete.
+  const detailRequestRef = useRef(0);
   const [detail, setDetail] = useState<PartnerAdminDetail | null>(null);
   const [reason, setReason] = useState('');
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -492,12 +494,24 @@ export default function PartnerRequests({ initial }: { initial: PartnerAdminList
   }
 
   function openDetail(id: string) {
+    // Secondo click sullo stesso Partner: chiude il dettaglio senza chiamate server.
+    if (selectedId === id) {
+      detailRequestRef.current += 1;
+      setSelectedId(null);
+      setDetail(null);
+      setReason('');
+      setFeedback(null);
+      return;
+    }
+    const requestId = ++detailRequestRef.current;
     setSelectedId(id);
     setDetail(null);
     setReason('');
     setFeedback(null);
     startDetail(async () => {
       const res = await adminGetPartnerDetail(id);
+      // Ignora risposte obsolete (dettaglio chiuso o altro Partner selezionato).
+      if (detailRequestRef.current !== requestId) return;
       if (res.ok && res.detail) setDetail(res.detail);
       else setFeedback({ kind: 'error', text: res.error ?? 'Errore durante il caricamento.' });
     });
@@ -510,6 +524,7 @@ export default function PartnerRequests({ initial }: { initial: PartnerAdminList
       return;
     }
     setFeedback(null);
+    const requestId = detailRequestRef.current;
     startAction(async () => {
       const res = await adminDecidePartner({ partnerId: selectedId, action: def.action, reason: reason.trim() || null });
       if (!res.ok) {
@@ -519,7 +534,8 @@ export default function PartnerRequests({ initial }: { initial: PartnerAdminList
       setFeedback({ kind: 'ok', text: res.message ?? 'Azione registrata.' });
       const [list, det] = await Promise.all([adminListPartners(query), adminGetPartnerDetail(selectedId)]);
       setData(list);
-      if (det.ok && det.detail) setDetail(det.detail);
+      // Aggiorna il dettaglio solo se non è stato chiuso o cambiato nel frattempo.
+      if (detailRequestRef.current === requestId && det.ok && det.detail) setDetail(det.detail);
       setReason('');
     });
   }
