@@ -64,8 +64,14 @@ function removeLock(): void {
     body.style.paddingRight = savedStyles.paddingRight;
     savedStyles = null;
   }
-  // Ripristina la posizione originale senza salti visibili alla chiusura.
+  // Ripristina la posizione originale in modo istantaneo: `scroll-behavior:
+  // smooth` sull'html animerebbe lo scroll dall'alto fino alla posizione,
+  // quindi lo disattiviamo temporaneamente solo per questo ripristino.
+  const html = document.documentElement;
+  const previousScrollBehavior = html.style.scrollBehavior;
+  html.style.scrollBehavior = 'auto';
   window.scrollTo(0, savedScrollY);
+  html.style.scrollBehavior = previousScrollBehavior;
 }
 
 /** Blocca lo scroll della pagina sottostante finché `active` è true. */
