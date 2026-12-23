@@ -203,42 +203,42 @@ const faqsByCategory: Record<CategoryKey, FAQItem[]> = {
     {
       question: "Cos'è il Programma Partner?",
       answer:
-        "È il programma di affiliazione di AV-INVEST Research: puoi promuovere i prodotti idonei con il tuo codice Partner personale (o, in alternativa, con il link dedicato) e ricevere una commissione del 10% sull'importo pagato al netto dell'IVA, sulle vendite valide concluse direttamente sul sito. L'iscrizione è gratuita ed è soggetta ad approvazione manuale. Non prevede compensi fissi, non impone obblighi di vendita e non promette guadagni garantiti. I punti informativi cumulativi (1 punto ogni 10 € di volume netto valido, arrotondato per difetto) servono solo a mostrare i progressi: non sono convertibili in denaro e non prevedono premi, livelli o bonus.",
+        "È il programma di affiliazione di AV-INVEST Research: condividi il tuo codice Partner (o, in alternativa, il link dedicato) e ricevi il 10% sulle vendite valide concluse sul sito. Iscrizione gratuita e soggetta ad approvazione, senza compensi fissi né obblighi di vendita e senza guadagni garantiti. I punti informativi (1 ogni 10 € di volume valido) mostrano solo i progressi e non si convertono in denaro. Dettagli nel Regolamento Partner.",
     },
     {
       question: 'Chi può aderire?',
       answer:
-        "Possono aderire le persone maggiorenni in possesso dei requisiti previsti dal Regolamento Partner. L'adesione è volontaria e gratuita e non comporta alcun costo. Il partner opera in autonomia e sotto la propria responsabilità, senza rapporto di lavoro, agenzia o collaborazione continuativa con AV-INVEST Research. I requisiti fiscali e documentali per il pagamento delle commissioni sono indicati nel Regolamento Partner.",
+        "Possono aderire le persone maggiorenni con i requisiti indicati nel Regolamento Partner. L'adesione è volontaria e gratuita; il partner opera in autonomia e sotto la propria responsabilità, senza alcun rapporto di lavoro o collaborazione con AV-INVEST Research. I requisiti fiscali e documentali per il pagamento sono nel Regolamento Partner.",
     },
     {
       question: 'Quanto posso guadagnare?',
       answer:
-        "La commissione è pari al 10% sull'importo effettivamente pagato, al netto dell'IVA rilevata da Stripe, per le vendite valide dei prodotti idonei vendute direttamente sul sito tramite il tuo codice Partner (o il link dedicato). Le commissioni Stripe non vengono sottratte dalla base commissionabile; per gli abbonamenti idonei la commissione matura solo sul primo pagamento, non sui rinnovi. Non esiste alcun guadagno garantito né un importo minimo o massimo predeterminato: il maturato dipende esclusivamente dalle vendite effettivamente concluse e valide. AV-INVEST Research non promette né assicura risultati economici di alcun tipo.",
+        "La commissione è del 10% sull'importo effettivamente pagato, al netto dell'IVA, per le vendite valide concluse con il tuo codice Partner (o il link dedicato). Le spese di incasso di Stripe non riducono la base di calcolo. Per gli abbonamenti idonei matura solo sul primo pagamento, non sui rinnovi. Non esiste un guadagno garantito né un importo minimo o massimo predeterminato.",
     },
     {
       question: 'Come funziona il codice Partner?',
       answer:
-        "Dopo l'attivazione ricevi un codice Partner personale e univoco, che puoi condividere liberamente: chi lo desidera può inserirlo volontariamente nell'apposito campo prima del pagamento, senza dover prestare consenso ai cookie di marketing. Un codice Partner valido inserito volontariamente prevale sul referral automatico da link. Il link personale resta un'alternativa: perché il relativo referral automatico sia riconosciuto servono il consenso ai cookie di marketing e la validità del cookie di 30 giorni. Il codice Partner non è un codice sconto e non modifica il prezzo: è un semplice riferimento di attribuzione. Le regole di attribuzione e le cause di esclusione (ad esempio autoacquisti e condotte fraudolente) sono disciplinate dal Regolamento Partner.",
+        "Dopo l'attivazione ricevi un codice Partner personale e unico, che condividi liberamente. Il cliente può inserirlo prima del pagamento: il codice prevale sul referral automatico da link e non richiede il consenso ai cookie di marketing. Il link è un'alternativa, riconosciuto con il consenso ai cookie entro 30 giorni dalla registrazione dell'ultimo referral valido. Il codice non è uno sconto e non cambia il prezzo. Dettagli nel Regolamento Partner.",
     },
     {
       question: 'Quali prodotti posso promuovere?',
       answer:
-        "Puoi promuovere esclusivamente i prodotti idonei venduti direttamente sul sito, come indicato dal Regolamento Partner. Sono esclusi gli acquisti effettuati su Amazon e su piattaforme di terze parti. L'elenco dei prodotti idonei può essere aggiornato nel tempo.",
+        "Solo i prodotti idonei venduti direttamente sul sito, come indicato nel Regolamento Partner. Sono esclusi gli acquisti su Amazon e sulle piattaforme di terze parti. L'elenco può essere aggiornato nel tempo.",
     },
     {
       question: 'Quando posso richiedere il payout?',
       answer:
-        "Puoi richiedere il pagamento al raggiungimento della soglia minima di 100 € di maturato valido. Il payout viene erogato su tua richiesta tramite bonifico bancario, previa fornitura della documentazione fiscale richiesta. In assenza di tale documentazione il pagamento non può essere eseguito.",
+        "Al raggiungimento di 100 € di maturato valido puoi richiedere il pagamento. Il payout avviene su tua richiesta tramite bonifico bancario, previa consegna della documentazione fiscale richiesta: senza di essa non può essere eseguito.",
     },
     {
       question: 'Cosa succede in caso di rimborso?',
       answer:
-        "Se un acquisto attribuito al tuo codice Partner (o al link dedicato) viene rimborsato, annullato, stornato o contestato, la relativa commissione non è dovuta. Se la commissione era già maturata o erogata, viene annullata o rettificata e può essere compensata con il maturato corrente o futuro. Sono considerate valide solo le vendite effettivamente pagate e non rimborsate.",
+        "Se una vendita attribuita al tuo codice Partner (o al link) viene rimborsata, annullata o contestata, la commissione non è dovuta; se era già maturata o erogata, viene annullata o rettificata e può essere compensata con il maturato attuale o futuro. Valgono solo le vendite effettivamente pagate e non rimborsate.",
     },
     {
       question: 'Il programma può essere sospeso o un partner escluso?',
       answer:
-        "Sì. AV-INVEST Research può sospendere o cessare l'intero Programma Partner oppure escludere un singolo partner in caso di violazione del Regolamento, condotte fraudolente, promozioni ingannevoli o motivi organizzativi e tecnici. La sospensione o cessazione del programma non comporta la cancellazione automatica dei saldi: il maturato valido già consolidato resta riconosciuto nei limiti previsti dal Regolamento e dalla legge applicabile.",
+        "Sì. AV-INVEST Research può sospendere o cessare l'intero Programma Partner, o escludere un singolo partner, per violazione del Regolamento, condotte fraudolente o ingannevoli o motivi organizzativi e tecnici. La sospensione non cancella automaticamente i saldi: il maturato valido già consolidato resta riconosciuto nei limiti del Regolamento e della legge.",
     },
   ],
 };
