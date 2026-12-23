@@ -153,18 +153,21 @@ export default function PrivacyPage() {
           <li>
             <strong className="text-white">Dati di attribuzione Partner (codice volontario)</strong>:
             se il cliente inserisce volontariamente un codice Partner
-            nell&apos;apposito campo prima del pagamento, il codice viene
-            verificato lato server e registrato nel database del Titolare
-            insieme all&apos;attribuzione della vendita, alle commissioni e agli
-            elementi necessari alla gestione delle contestazioni. Il codice e i
-            riferimenti dell&apos;attribuzione sono altres&igrave; riportati nei
-            metadata della sessione di checkout Stripe (quali identificativo del
-            partner, codice Partner e data del riferimento), al fine di
-            garantire tracciabilit&agrave; e allineamento tra sistema interno e
-            registro del fornitore di pagamento. Questo trattamento &egrave;
-            distinto e autonomo rispetto all&apos;installazione dei cookie di
-            marketing: il codice inserito volontariamente non richiede il
-            consenso ai cookie di marketing, mentre il referral automatico
+            nell&apos;apposito campo prima del pagamento, si distinguono tre
+            momenti. (1) Validazione del codice: il codice viene verificato
+            lato server prima del pagamento. (2) Registrazione nei metadata
+            della sessione di checkout Stripe: il codice e i riferimenti
+            dell&apos;attribuzione (quali identificativo del partner, codice
+            Partner e data del riferimento) sono riportati nei metadata della
+            sessione, al fine di garantire tracciabilit&agrave; e allineamento
+            tra sistema interno e registro del fornitore di pagamento. (3)
+            Contabilizzazione nel database: per le vendite validamente
+            attribuite vengono registrati nel database del Titolare
+            l&apos;attribuzione della vendita, le commissioni e gli elementi
+            necessari alla gestione delle contestazioni. Questo trattamento
+            &egrave; distinto e autonomo rispetto all&apos;installazione dei
+            cookie di marketing: il codice inserito volontariamente non richiede
+            il consenso ai cookie di marketing, mentre il referral automatico
             tramite link &egrave; riconosciuto solo in presenza di tale
             consenso.
           </li>

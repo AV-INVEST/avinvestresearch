@@ -110,7 +110,7 @@ export default function PartnerTerminiPage() {
           referral automatico. Un codice Partner valido inserito volontariamente prevale sul
           referral automatico da link. Il referral automatico da link &egrave; riconosciuto solo in
           presenza del consenso dell&apos;acquirente ai cookie di marketing e per una durata di 30
-          giorni dall&apos;ultimo click valido; in assenza di un codice volontario, prevale
+          giorni dalla registrazione dell&apos;ultimo referral valido; in assenza di un codice volontario, prevale
           l&apos;ultimo referral valido registrato. Il codice Partner non &egrave; un codice sconto
           e non modifica il prezzo: ai fini della commissione, l&apos;attribuzione deve risultare
           registrata nella sessione di acquisto, salva la correzione di anomalie tecniche
@@ -147,8 +147,8 @@ export default function PartnerTerminiPage() {
           Il payout viene erogato <strong className="text-white">su richiesta del partner</strong>,
           tramite bonifico bancario, dopo che il maturato valido ha raggiunto la soglia minima di{' '}
           {PARTNER_PAYOUT_THRESHOLD_EUR} €. La richiesta va inoltrata tramite i canali indicati dal
-          Gestore, fornendo i dati necessari all&apos;identificazione e al pagamento. Il payout
-          pu&ograve; essere eseguito solo a condizione che il profilo del partner e il Programma
+          Gestore, fornendo i dati necessari all&apos;identificazione e al pagamento. La richiesta di
+          payout pu&ograve; essere presentata solo a condizione che il profilo del partner e il Programma
           Partner siano operativi, che l&apos;identit&agrave; del partner sia verificata e che i
           dati anagrafici, fiscali e bancari richiesti siano completi e corretti.
         </p>

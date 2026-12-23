@@ -110,7 +110,7 @@ const limits: Array<{ Icon: typeof Ban; text: string }> = [
   },
   {
     Icon: ShieldCheck,
-    text: 'Il codice Partner inserito volontariamente prima del pagamento prevale sul referral automatico da link. Il referral automatico da link richiede il consenso ai cookie di marketing ed è valido per 30 giorni dall\u2019ultimo click.',
+    text: 'Il codice Partner inserito volontariamente prima del pagamento prevale sul referral automatico da link. Il referral automatico da link richiede il consenso ai cookie di marketing ed è valido per 30 giorni dalla registrazione dell\u2019ultimo referral valido.',
   },
   {
     Icon: Coins,
