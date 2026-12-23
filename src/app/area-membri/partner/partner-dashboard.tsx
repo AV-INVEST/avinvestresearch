@@ -892,7 +892,7 @@ export default function PartnerDashboard({ view }: { view: PartnerDashboardView 
       <header>
         <h1 className="font-display text-2xl font-semibold text-white sm:text-3xl">Programma Partner</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-av-muted">
-          Stato della tua affiliazione, link personale e commissioni maturate sulle vendite valide.
+          Stato della tua affiliazione, codice Partner e commissioni maturate sulle vendite valide.
         </p>
       </header>
 

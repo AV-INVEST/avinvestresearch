@@ -203,7 +203,7 @@ const faqsByCategory: Record<CategoryKey, FAQItem[]> = {
     {
       question: "Cos'è il Programma Partner?",
       answer:
-        "È il programma di affiliazione di AV-INVEST Research: puoi promuovere i prodotti idonei con un link personale e ricevere una commissione del 10% sull'importo pagato al netto dell'IVA, sulle vendite valide concluse direttamente sul sito. L'iscrizione è gratuita ed è soggetta ad approvazione manuale. Non prevede compensi fissi, non impone obblighi di vendita e non promette guadagni garantiti. I punti informativi cumulativi (1 punto ogni 10 € di volume netto valido, arrotondato per difetto) servono solo a mostrare i progressi: non sono convertibili in denaro e non prevedono premi, livelli o bonus.",
+        "È il programma di affiliazione di AV-INVEST Research: puoi promuovere i prodotti idonei con il tuo codice Partner personale (o, in alternativa, con il link dedicato) e ricevere una commissione del 10% sull'importo pagato al netto dell'IVA, sulle vendite valide concluse direttamente sul sito. L'iscrizione è gratuita ed è soggetta ad approvazione manuale. Non prevede compensi fissi, non impone obblighi di vendita e non promette guadagni garantiti. I punti informativi cumulativi (1 punto ogni 10 € di volume netto valido, arrotondato per difetto) servono solo a mostrare i progressi: non sono convertibili in denaro e non prevedono premi, livelli o bonus.",
     },
     {
       question: 'Chi può aderire?',
@@ -213,12 +213,12 @@ const faqsByCategory: Record<CategoryKey, FAQItem[]> = {
     {
       question: 'Quanto posso guadagnare?',
       answer:
-        "La commissione è pari al 10% sull'importo effettivamente pagato, al netto dell'IVA rilevata da Stripe, per le vendite valide dei prodotti idonei vendute direttamente sul sito tramite il tuo link personale. Le commissioni Stripe non vengono sottratte dalla base commissionabile; per gli abbonamenti idonei la commissione matura solo sul primo pagamento, non sui rinnovi. Non esiste alcun guadagno garantito né un importo minimo o massimo predeterminato: il maturato dipende esclusivamente dalle vendite effettivamente concluse e valide. AV-INVEST Research non promette né assicura risultati economici di alcun tipo.",
+        "La commissione è pari al 10% sull'importo effettivamente pagato, al netto dell'IVA rilevata da Stripe, per le vendite valide dei prodotti idonei vendute direttamente sul sito tramite il tuo codice Partner (o il link dedicato). Le commissioni Stripe non vengono sottratte dalla base commissionabile; per gli abbonamenti idonei la commissione matura solo sul primo pagamento, non sui rinnovi. Non esiste alcun guadagno garantito né un importo minimo o massimo predeterminato: il maturato dipende esclusivamente dalle vendite effettivamente concluse e valide. AV-INVEST Research non promette né assicura risultati economici di alcun tipo.",
     },
     {
-      question: 'Come funziona il link personale?',
+      question: 'Come funziona il codice Partner?',
       answer:
-        "Dopo l'attivazione ricevi un link personale con cui promuovere i prodotti idonei. Le vendite concluse sul sito a partire da quel link vengono attribuite al tuo profilo partner e concorrono al calcolo della commissione. Le regole di attribuzione e le cause di esclusione (ad esempio autoacquisti e condotte fraudolente) sono disciplinate dal Regolamento Partner.",
+        "Dopo l'attivazione ricevi un codice Partner personale e univoco, che puoi condividere liberamente: chi lo desidera può inserirlo volontariamente nell'apposito campo prima del pagamento, senza dover prestare consenso ai cookie di marketing. Un codice Partner valido inserito volontariamente prevale sul referral automatico da link. Il link personale resta un'alternativa: perché il relativo referral automatico sia riconosciuto servono il consenso ai cookie di marketing e la validità del cookie di 30 giorni. Il codice Partner non è un codice sconto e non modifica il prezzo: è un semplice riferimento di attribuzione. Le regole di attribuzione e le cause di esclusione (ad esempio autoacquisti e condotte fraudolente) sono disciplinate dal Regolamento Partner.",
     },
     {
       question: 'Quali prodotti posso promuovere?',
@@ -233,7 +233,7 @@ const faqsByCategory: Record<CategoryKey, FAQItem[]> = {
     {
       question: 'Cosa succede in caso di rimborso?',
       answer:
-        "Se un acquisto attribuito al tuo link viene rimborsato, annullato, stornato o contestato, la relativa commissione non è dovuta. Se la commissione era già maturata o erogata, viene annullata o rettificata e può essere compensata con il maturato corrente o futuro. Sono considerate valide solo le vendite effettivamente pagate e non rimborsate.",
+        "Se un acquisto attribuito al tuo codice Partner (o al link dedicato) viene rimborsato, annullato, stornato o contestato, la relativa commissione non è dovuta. Se la commissione era già maturata o erogata, viene annullata o rettificata e può essere compensata con il maturato corrente o futuro. Sono considerate valide solo le vendite effettivamente pagate e non rimborsate.",
     },
     {
       question: 'Il programma può essere sospeso o un partner escluso?',

@@ -56,6 +56,12 @@ export default function PartnerTerminiPage() {
           qualsiasi momento secondo quanto previsto dal presente Regolamento.
         </p>
         <p className="mt-2">
+          Possono aderire esclusivamente le persone fisiche maggiorenni, di et&agrave; pari o
+          superiore a 18 anni, con residenza fiscale in Italia. L&apos;adesione &egrave; soggetta
+          ad approvazione manuale da parte del Gestore, che verifica il possesso dei requisiti
+          previsti dal presente Regolamento prima di attivare il profilo del partner.
+        </p>
+        <p className="mt-2">
           L&apos;adesione non costituisce rapporto di lavoro, di agenzia, di associazione, di
           societ&agrave; o di collaborazione continuativa tra il partner e il Gestore. Il partner
           non &egrave; autorizzato a spendere, in alcun modo, il nome di {siteConfig.legal.companyName}
@@ -88,12 +94,27 @@ export default function PartnerTerminiPage() {
         <p>
           Al partner &egrave; riconosciuta una commissione pari al{' '}
           <strong className="text-white">{PARTNER_COMMISSION_PERCENT}%</strong> sulle vendite
-          valide dei prodotti idonei venduti direttamente sul Sito, attribuite al link personale
-          del partner. La base commissionabile &egrave; costituita dall&apos;importo effettivamente
+          valide dei prodotti idonei venduti direttamente sul Sito, attribuite al partner secondo
+          i metodi di attribuzione di cui al presente articolo. La base commissionabile &egrave; costituita dall&apos;importo effettivamente
           pagato per la vendita, al netto dell&apos;IVA effettivamente addebitata nella transazione
           (rilevata da Stripe) e tenendo conto degli sconti applicati. Le commissioni di incasso
           addebitate da Stripe non vengono detratte dalla base commissionabile. Sono esclusi gli
           acquisti effettuati su Amazon e su piattaforme di terze parti.
+        </p>
+        <p className="mt-2">
+          <strong className="text-white">Attribuzione delle vendite.</strong> L&apos;attribuzione
+          della vendita al partner avviene secondo due metodi distinti: (i) il{' '}
+          <strong className="text-white">codice Partner personale</strong>, inserito
+          volontariamente dall&apos;acquirente nell&apos;apposito campo prima del pagamento; (ii) il{' '}
+          <strong className="text-white">link personale</strong> del partner, che opera come
+          referral automatico. Un codice Partner valido inserito volontariamente prevale sul
+          referral automatico da link. Il referral automatico da link &egrave; riconosciuto solo in
+          presenza del consenso dell&apos;acquirente ai cookie di marketing e per una durata di 30
+          giorni dall&apos;ultimo click valido; in assenza di un codice volontario, prevale
+          l&apos;ultimo referral valido registrato. Il codice Partner non &egrave; un codice sconto
+          e non modifica il prezzo: ai fini della commissione, l&apos;attribuzione deve risultare
+          registrata nella sessione di acquisto, salva la correzione di anomalie tecniche
+          documentate.
         </p>
         <p className="mt-2">
           Il partner matura inoltre <strong className="text-white">punti informativi</strong> in
@@ -126,7 +147,10 @@ export default function PartnerTerminiPage() {
           Il payout viene erogato <strong className="text-white">su richiesta del partner</strong>,
           tramite bonifico bancario, dopo che il maturato valido ha raggiunto la soglia minima di{' '}
           {PARTNER_PAYOUT_THRESHOLD_EUR} €. La richiesta va inoltrata tramite i canali indicati dal
-          Gestore, fornendo i dati necessari all&apos;identificazione e al pagamento.
+          Gestore, fornendo i dati necessari all&apos;identificazione e al pagamento. Il payout
+          pu&ograve; essere eseguito solo a condizione che il profilo del partner e il Programma
+          Partner siano operativi, che l&apos;identit&agrave; del partner sia verificata e che i
+          dati anagrafici, fiscali e bancari richiesti siano completi e corretti.
         </p>
         <p className="mt-2">
           Per procedere al pagamento il partner deve fornire la documentazione fiscale richiesta
@@ -191,6 +215,12 @@ export default function PartnerTerminiPage() {
           I contenuti e i materiali promozionali forniti o indicati dal Gestore vanno utilizzati
           senza alterazioni che ne travisino il senso. Il partner &egrave; responsabile dei
           contenuti che pubblica in proprio nome.
+        </p>
+        <p className="mt-2">
+          Il partner si impegna inoltre a rendere riconoscibili come comunicazioni commerciali i
+          propri contenuti promozionali e a dichiarare in modo chiaro, corretto e non ingannevole
+          la propria qualit&agrave; di partner del Programma e la possibilit&agrave; di percepire
+          una commissione sulle vendite attribuite.
         </p>
       </section>
 

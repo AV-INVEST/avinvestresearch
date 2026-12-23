@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Programma Partner',
-  description: 'Area Partner: stato affiliazione, link personale, commissioni e dati di liquidazione.',
+  description: 'Area Partner: stato affiliazione, codice Partner, commissioni e dati di liquidazione.',
   alternates: { canonical: '/area-membri/partner' },
   robots: { index: false, follow: false },
 };

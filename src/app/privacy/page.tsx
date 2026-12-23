@@ -98,6 +98,13 @@ export default function PrivacyPage() {
             Prenotazione di call informative tramite link a Calendly.
           </li>
           <li>
+            Partecipazione al Programma Partner, inclusa l&apos;attribuzione
+            delle vendite al partner quando il cliente inserisce
+            volontariamente il codice Partner prima del pagamento, con gestione
+            del profilo partner, delle commissioni e delle relative
+            contestazioni.
+          </li>
+          <li>
             Richieste di contatto, supporto o informazioni inviate tramite
             email.
           </li>
@@ -142,6 +149,24 @@ export default function PrivacyPage() {
             importo, valuta, data e ora della transazione, stato del pagamento
             e, per gli abbonamenti, identificativo e stato della
             sottoscrizione.
+          </li>
+          <li>
+            <strong className="text-white">Dati di attribuzione Partner (codice volontario)</strong>:
+            se il cliente inserisce volontariamente un codice Partner
+            nell&apos;apposito campo prima del pagamento, il codice viene
+            verificato lato server e registrato nel database del Titolare
+            insieme all&apos;attribuzione della vendita, alle commissioni e agli
+            elementi necessari alla gestione delle contestazioni. Il codice e i
+            riferimenti dell&apos;attribuzione sono altres&igrave; riportati nei
+            metadata della sessione di checkout Stripe (quali identificativo del
+            partner, codice Partner e data del riferimento), al fine di
+            garantire tracciabilit&agrave; e allineamento tra sistema interno e
+            registro del fornitore di pagamento. Questo trattamento &egrave;
+            distinto e autonomo rispetto all&apos;installazione dei cookie di
+            marketing: il codice inserito volontariamente non richiede il
+            consenso ai cookie di marketing, mentre il referral automatico
+            tramite link &egrave; riconosciuto solo in presenza di tale
+            consenso.
           </li>
           <li>
             <strong className="text-white">

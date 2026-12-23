@@ -11,10 +11,10 @@ import {
   HandCoins,
   Infinity as InfinityIcon,
   Landmark,
-  Link2,
   Percent,
   ShieldCheck,
   Sparkles,
+  Tag,
   TrendingUp,
 } from 'lucide-react';
 import GlassCard from '@/components/ui/GlassCard';
@@ -37,7 +37,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Diventa Partner AV Invest Research',
   description:
-    'Programma Partner AV Invest Research: iscrizione gratuita, commissione del 10% sull\u2019importo pagato al netto dell\u2019IVA sulle vendite valide dei prodotti idonei venduti direttamente sul sito, link personale e payout su richiesta al raggiungimento di 100 €.',
+    'Programma Partner AV Invest Research: iscrizione gratuita, commissione del 10% sull\u2019importo pagato al netto dell\u2019IVA sulle vendite valide dei prodotti idonei venduti direttamente sul sito, codice Partner personale (con link dedicato come alternativa) e payout su richiesta al raggiungimento di 100 €.',
   alternates: { canonical: 'https://avinvestresearch.com/partner' },
   robots: {
     index: true,
@@ -106,7 +106,11 @@ const limits: Array<{ Icon: typeof Ban; text: string }> = [
   },
   {
     Icon: Clock,
-    text: 'Le commissioni maturano solo su vendite valide concluse tramite il link personale, al netto di rimborsi e contestazioni.',
+    text: 'Le commissioni maturano solo su vendite valide concluse tramite il codice Partner o il link dedicato, al netto di rimborsi e contestazioni.',
+  },
+  {
+    Icon: ShieldCheck,
+    text: 'Il codice Partner inserito volontariamente prima del pagamento prevale sul referral automatico da link. Il referral automatico da link richiede il consenso ai cookie di marketing ed è valido per 30 giorni dall\u2019ultimo click.',
   },
   {
     Icon: Coins,
@@ -222,8 +226,8 @@ export default async function PartnerPage() {
           {/* Informazioni integrative, senza schede ingombranti */}
           <ul className="mx-auto mt-4 flex max-w-4xl flex-wrap items-center justify-center gap-2">
             <li className="chip">
-              <Link2 className="h-3.5 w-3.5 text-av-green" aria-hidden="true" />
-              Link personale per tracciare le vendite
+              <Tag className="h-3.5 w-3.5 text-av-green" aria-hidden="true" />
+              Codice Partner personale per le vendite
             </li>
             <li className="chip">
               <ShieldCheck className="h-3.5 w-3.5 text-av-green" aria-hidden="true" />
