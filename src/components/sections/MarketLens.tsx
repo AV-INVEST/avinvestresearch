@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { siteConfig } from '@/config/siteConfig';
 import MarketLensCheckoutButton from '@/components/sections/MarketLensCheckoutButton';
+import MarketLine from '@/components/visuals/MarketLine';
 import MarketLensDemo, {
   MarketLensDemoPanel,
   MarketLensFeatureList,
@@ -34,6 +35,9 @@ export default function MarketLens({
         className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,rgba(0,255,106,0.08),transparent_58%),radial-gradient(ellipse_at_bottom_left,rgba(76,29,149,0.06),transparent_55%)]"
       />
       <div className="container-page">
+        <div aria-hidden="true" className="-mt-8 -mb-2 sm:-mt-12">
+          <MarketLine className="opacity-40" />
+        </div>
         {/*
           Un'unica griglia responsive con una sola istanza della demo.
           Su mobile i wrapper `contents` si sciolgono nel flusso a colonna
@@ -138,6 +142,9 @@ export default function MarketLens({
               </div>
             </div>
           </MarketLensDemo>
+        </div>
+        <div aria-hidden="true" className="-mt-2 -mb-8 sm:-mb-12">
+          <MarketLine className="opacity-40 rotate-180" />
         </div>
       </div>
     </section>

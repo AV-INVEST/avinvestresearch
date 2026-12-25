@@ -179,7 +179,7 @@ export const siteConfig = {
     title: 'AV Market Lens',
     tagline: 'L\'indicatore per leggere il contesto di mercato in pochi secondi, direttamente sul tuo grafico TradingView.',
     description:
-      'Un indicatore Pine Script progettato per aiutarti a identificare trend, livelli chiave, volatilità e sessioni di mercato. Strumento di supporto all\'analisi, per principianti e persone attive sui mercati che cercano una struttura più chiara.',
+      'Strumento di supporto all\'analisi: mette in evidenza trend, livelli chiave, volatilità e sessioni di mercato, per una lettura più chiara del contesto.',
     price: 39.9,
     currency: 'EUR',
     features: [
