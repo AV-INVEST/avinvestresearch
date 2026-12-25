@@ -4,7 +4,6 @@ import GridBackground from '@/components/visuals/GridBackground';
 import NeonBeams from '@/components/visuals/NeonBeams';
 import HeroChartSVG from '@/components/visuals/HeroChartSVG';
 import HeroAvailabilityBar from '@/components/sections/HeroAvailabilityBar';
-import CallBookingButton from '@/components/ui/CallBookingButton';
 import PromotionBanner from '@/components/sales/PromotionBanner';
 import HeroVideoMedia from '@/components/sales/HeroVideoMedia';
 
@@ -50,40 +49,22 @@ export default function Hero() {
             <PromotionBanner />
 
             {/*
-              CTA: su mobile una colonna compatta (primaria verde full-width +
-              azione secondaria discreta); da `sm` il layout desktop preesistente,
-              invariato. Nessun pulsante affiancato su mobile.
+              Unica CTA della Hero, condivisa tra mobile e desktop: un solo
+              pulsante premium, larghezza naturale (nessun w-full), centrato
+              rispetto alla colonna testuale (su mobile rispetto alla sezione).
+              La prenotazione call resta nella sezione "Trova il tuo percorso".
             */}
-            <div className="mt-7 animate-fade-in-up [animation-delay:360ms] sm:mt-8">
-              <div className="flex flex-col gap-3 sm:hidden">
-                <Link
-                  href="/#offerta"
-                  className="btn-primary min-h-[46px] w-full"
-                >
-                  SCOPRI I PRODOTTI
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-                <CallBookingButton
-                  variant="inline"
-                  className=""
-                  ariaLabel="Prenota una call orientativa (link esterno, si apre in nuova scheda)"
+            <div className="mt-7 flex justify-center animate-fade-in-up [animation-delay:360ms] sm:mt-8">
+              <Link
+                href="/#offerta"
+                className="group inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-av-green/70 bg-gradient-to-r from-[#00cc55] via-[#00ff6a] to-[#7dffb4] px-6 text-sm font-bold uppercase tracking-wide text-black shadow-[0_0_18px_-6px_rgba(0,255,106,0.7)] transition-[box-shadow,border-color] duration-200 ease-out hover:border-av-green hover:shadow-[0_0_26px_-4px_rgba(0,255,106,0.85)] focus-visible:outline-av-green"
+              >
+                SCOPRI I PRODOTTI
+                <ArrowRight
+                  className="h-4 w-4 transition-transform duration-200 ease-out motion-safe:group-hover:translate-x-1"
+                  aria-hidden="true"
                 />
-              </div>
-
-              <div className="hidden sm:flex sm:flex-row sm:flex-wrap sm:gap-3">
-                <Link
-                  href="/#offerta"
-                  className="btn-ghost-lg inline-flex items-center justify-center gap-2"
-                >
-                  SCOPRI I PRODOTTI
-                  <ArrowRight className="h-5 w-5" />
-                </Link>
-                <CallBookingButton
-                  variant="lg"
-                  className="btn-primary-lg shadow-glow-green inline-flex items-center justify-center gap-2"
-                  ariaLabel="Prenota una call orientativa (link esterno, si apre in nuova scheda)"
-                />
-              </div>
+              </Link>
             </div>
 
             <HeroAvailabilityBar />
