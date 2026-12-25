@@ -11,7 +11,7 @@ export default function Hero() {
   return (
     <section
       id="hero"
-      className="relative isolate overflow-hidden pt-24 sm:pt-28 lg:pt-32 scroll-mt-28"
+      className="relative isolate overflow-hidden pt-24 sm:pt-28 lg:pt-32 lg:pb-24 scroll-mt-28"
       aria-labelledby="hero-heading"
     >
       <GridBackground />
@@ -51,10 +51,11 @@ export default function Hero() {
             {/*
               Unica CTA della Hero, condivisa tra mobile e desktop: un solo
               pulsante premium, larghezza naturale (nessun w-full), centrato
-              rispetto alla colonna testuale (su mobile rispetto alla sezione).
+              su mobile e allineato a sinistra su desktop (stesso margine di
+              titolo e descrizione).
               La prenotazione call resta nella sezione "Trova il tuo percorso".
             */}
-            <div className="mt-7 flex justify-center animate-fade-in-up [animation-delay:360ms] sm:mt-8">
+            <div className="mt-7 flex justify-center lg:justify-start animate-fade-in-up [animation-delay:360ms] sm:mt-8">
               <Link
                 href="/#offerta"
                 className="group inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-av-green/70 bg-gradient-to-r from-[#00cc55] via-[#00ff6a] to-[#7dffb4] px-6 text-sm font-bold uppercase tracking-wide text-black shadow-[0_0_18px_-6px_rgba(0,255,106,0.7)] transition-[box-shadow,border-color] duration-200 ease-out hover:border-av-green hover:shadow-[0_0_26px_-4px_rgba(0,255,106,0.85)] focus-visible:outline-av-green"
