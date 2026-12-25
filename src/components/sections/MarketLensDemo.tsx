@@ -260,7 +260,7 @@ export function MarketLensDemoPanel() {
               Stesso mercato. Una prospettiva diversa.
             </h3>
             <p className="mt-1.5 text-xs leading-snug text-av-muted sm:text-sm">
-              Attiva e disattiva l&apos;indicatore per confrontare il grafico.
+              Attiva l&apos;indicatore e confronta.
             </p>
           </div>
 

@@ -60,9 +60,6 @@ export default function MarketLens({
                   Tutte le informazioni essenziali, in un unico indicatore
                   TradingView.
                 </p>
-                <p className="mt-3 sm:mt-4 text-sm text-av-muted sm:text-base leading-relaxed">
-                  Personalizzabile. Modalità Classic e Premium.
-                </p>
               </div>
 
               <div className="order-4 min-w-0 lg:mt-8">

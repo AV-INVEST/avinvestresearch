@@ -184,7 +184,7 @@ export const siteConfig = {
     currency: 'EUR',
     notes: [
       'Pagamento unico. IVA inclusa. Nessun abbonamento ricorrente.',
-      'Indicatore e guida sono riservati all\'account che ha completato l\'acquisto. Vietata la condivisione.',
+      'Indicatore e guida riservati all\'acquirente. Vietata la condivisione.',
     ],
   },
 
