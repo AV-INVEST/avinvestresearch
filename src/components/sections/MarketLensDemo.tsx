@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import {
   Activity,
@@ -77,49 +78,57 @@ const overlays: { id: OverlayId; label: string; icon: typeof TrendingUp; caption
   },
 ];
 
-/* --- Coordinate normalizzate sul grafico originale (viewBox 1024×712) -------- */
+/*
+ * Coordinate normalizzate sul grafico originale (viewBox 1024×712), ricavate
+ * direttamente dallo screenshot reale. Evidenziano solo componenti autentiche.
+ */
 
 const sessionRects: { x: number; y: number; w: number; h: number }[] = [
-  // Sydney
-  { x: 645, y: 196, w: 140, h: 108 },
-  { x: 263, y: 465, w: 110, h: 165 },
-  // Tokyo
-  { x: 663, y: 222, w: 132, h: 160 },
-  { x: 300, y: 490, w: 110, h: 140 },
-  // Europa
-  { x: 790, y: 40, w: 138, h: 390 },
-  { x: 42, y: 421, w: 130, h: 215 },
-  { x: 420, y: 415, w: 140, h: 225 },
-  // New York
-  { x: 905, y: 40, w: 78, h: 175 },
-  { x: 517, y: 272, w: 103, h: 168 },
-  { x: 173, y: 465, w: 107, h: 170 },
+  // Cluster in alto a destra
+  { x: 790, y: 40, w: 135, h: 165 }, // EU
+  { x: 905, y: 40, w: 46, h: 93 }, // NY
+  { x: 670, y: 192, w: 176, h: 70 }, // SY
+  { x: 720, y: 215, w: 205, h: 86 }, // TO
+  // Cluster centrale
+  { x: 518, y: 278, w: 83, h: 152 }, // NY
+  { x: 418, y: 418, w: 182, h: 144 }, // EU
+  // Cluster a sinistra
+  { x: 58, y: 462, w: 192, h: 228 }, // EU
+  { x: 165, y: 525, w: 118, h: 165 }, // NY
+  { x: 283, y: 487, w: 142, h: 203 }, // SY
+  { x: 330, y: 508, w: 95, h: 182 }, // TO
 ];
 
 const sessionTags: { x: number; y: number; label: string }[] = [
-  { x: 645, y: 168, label: 'SY' },
-  { x: 663, y: 194, label: 'TO' },
-  { x: 790, y: 12, label: 'EU' },
-  { x: 905, y: 12, label: 'NY' },
+  { x: 794, y: 18, label: 'EU' },
+  { x: 909, y: 18, label: 'NY' },
+  { x: 674, y: 170, label: 'SY' },
+  { x: 724, y: 193, label: 'TO' },
 ];
 
+// Linea di struttura (SuperTrend) ricalcata sui tratti realmente visibili.
 const greenTrend =
-  '0,516 100,532 220,613 320,640 400,652 500,656 510,610 600,612 608,510 644,468 678,378 758,378 766,300 858,284 882,230 902,180 970,178';
-const redTrend = '28,392 62,400 120,455 200,494 300,493 388,494 420,525';
+  '0,516 40,518 70,530 150,600 250,662 300,672 360,666 405,618 460,612 505,606 515,588 560,572 590,556 612,532 640,480 660,436 668,400 668,378 762,378 800,355 840,322 862,292 880,250 900,208 906,180 940,178 975,178';
+const redTrend = '62,392 78,435 100,462 118,486 180,489 260,491 330,492 390,505 415,522';
+
+// Marker bianchi realmente presenti sugli screenshot (flip di struttura).
 const flipPoints: [number, number][] = [
-  [40, 515],
-  [62, 400],
-  [258, 492],
-  [400, 648],
+  [62, 392],
+  [258, 493],
+  [408, 617],
 ];
+
+// Incroci tra le medie mobili visibili sul grafico.
 const confluences: [number, number][] = [
-  [700, 470],
-  [250, 540],
-  [872, 300],
+  [610, 540],
+  [460, 568],
+  [890, 150],
 ];
+
+// Rotture strutturali riconoscibili: ripresa del rialzo e nuovi massimi.
 const breakouts: [number, number][] = [
-  [860, 96],
   [628, 428],
+  [863, 80],
 ];
 
 function OverlayTag({ x, y, label }: { x: number; y: number; label: string }) {
@@ -230,7 +239,7 @@ function MarketLensOverlay({ overlay }: { overlay: OverlayId | null }) {
             vectorEffect="non-scaling-stroke"
           />
         ))}
-        <OverlayTag x={648} y={352} label="SUPERTREND" />
+        <OverlayTag x={676} y={348} label="SUPERTREND" />
       </g>
     );
   }
@@ -271,7 +280,7 @@ function MarketLensOverlay({ overlay }: { overlay: OverlayId | null }) {
             />
           </g>
         ))}
-        <OverlayTag x={720} y={444} label="CONFLUENZE" />
+        <OverlayTag x={470} y={512} label="CONFLUENZE" />
       </g>
     );
   }
@@ -300,7 +309,7 @@ function MarketLensOverlay({ overlay }: { overlay: OverlayId | null }) {
           />
         </g>
       ))}
-      <OverlayTag x={882} y={70} label="BREAKOUT" />
+      <OverlayTag x={790} y={58} label="BREAKOUT" />
     </g>
   );
 }
@@ -311,8 +320,13 @@ interface ExperienceValue {
   revealed: boolean;
   scanning: boolean;
   overlay: OverlayId | null;
+  /** Attivazione/disattivazione manuale: prevale sempre sull'animazione automatica. */
   setIndicator: (next: boolean) => void;
   selectOverlay: (id: OverlayId) => void;
+  /** Contenitore del grafico: l'observer automatico osserva questo nodo. */
+  chartRef: RefObject<HTMLDivElement | null>;
+  /** Segnala il caricamento di ciascuna immagine (il reveal parte solo con entrambe). */
+  reportLoaded: (which: 'before' | 'after') => void;
 }
 
 const ExperienceContext = createContext<ExperienceValue | null>(null);
@@ -325,24 +339,35 @@ function useExperience(): ExperienceValue {
 
 /**
  * Contenitore cliente dell'esperienza interattiva AV Market Lens.
- * Espone lo stato condiviso a `MarketLensDemoPanel` e `MarketLensFeatureList`,
- * che restano renderizzati dal server component nelle rispettive posizioni.
+ * Possiede observer, timeout e stato: così l'interazione manuale può annullare
+ * l'animazione automatica in modo affidabile. Espone lo stato condiviso a
+ * `MarketLensDemoPanel` e `MarketLensFeatureList`.
  */
 export default function MarketLensDemo({ children }: { children: ReactNode }) {
   const [revealed, setRevealed] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [overlay, setOverlay] = useState<OverlayId | null>(null);
-  const timerRef = useRef<number | null>(null);
+  const [loaded, setLoaded] = useState({ before: false, after: false });
+  const chartRef = useRef<HTMLDivElement | null>(null);
+  const scanTimer = useRef<number | null>(null);
+  const delayTimer = useRef<number | null>(null);
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const autoDone = useRef(false);
   const reduceRef = useRef(false);
   const revealedRef = useRef(false);
+  const bothLoaded = loaded.before && loaded.after;
 
   useEffect(() => {
-    reduceRef.current =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    reduceRef.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     return () => {
-      if (timerRef.current) window.clearTimeout(timerRef.current);
+      if (scanTimer.current) window.clearTimeout(scanTimer.current);
+      if (delayTimer.current) window.clearTimeout(delayTimer.current);
+      observerRef.current?.disconnect();
     };
+  }, []);
+
+  const reportLoaded = useCallback((which: 'before' | 'after') => {
+    setLoaded((prev) => (prev[which] ? prev : { ...prev, [which]: true }));
   }, []);
 
   const setIndicator = useCallback((next: boolean) => {
@@ -350,52 +375,44 @@ export default function MarketLensDemo({ children }: { children: ReactNode }) {
     setRevealed(next);
     if (reduceRef.current) return;
     setScanning(true);
-    if (timerRef.current) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => setScanning(false), 1600);
+    if (scanTimer.current) window.clearTimeout(scanTimer.current);
+    scanTimer.current = window.setTimeout(() => setScanning(false), 1600);
   }, []);
+
+  // Annulla observer + timeout dell'automatico: l'utente ha priorità assoluta.
+  const cancelAuto = useCallback(() => {
+    autoDone.current = true;
+    if (delayTimer.current) {
+      window.clearTimeout(delayTimer.current);
+      delayTimer.current = null;
+    }
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+  }, []);
+
+  const selectIndicator = useCallback(
+    (next: boolean) => {
+      cancelAuto();
+      setIndicator(next);
+    },
+    [cancelAuto, setIndicator],
+  );
 
   const selectOverlay = useCallback(
     (id: OverlayId) => {
+      cancelAuto();
       setOverlay((prev) => (prev === id ? null : id));
       if (!revealedRef.current) setIndicator(true);
     },
-    [setIndicator],
+    [cancelAuto, setIndicator],
   );
 
-  return (
-    <ExperienceContext.Provider value={{ revealed, scanning, overlay, setIndicator, selectOverlay }}>
-      {children}
-    </ExperienceContext.Provider>
-  );
-}
-
-/** Pannello: header, grafico interattivo e controlli. */
-export function MarketLensDemoPanel() {
-  const { revealed, scanning, overlay, setIndicator, selectOverlay } = useExperience();
-  const chartRef = useRef<HTMLDivElement | null>(null);
-  const beforeRef = useRef<HTMLImageElement | null>(null);
-  const afterRef = useRef<HTMLImageElement | null>(null);
-  const reduceRef = useRef(false);
-  const doneRef = useRef(false);
-  const delayRef = useRef<number | null>(null);
-  const [loaded, setLoaded] = useState(false);
-
+  // Reveal automatico una sola volta, solo dopo il caricamento di entrambe le immagini.
   useEffect(() => {
-    reduceRef.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const before = beforeRef.current;
-    const after = afterRef.current;
-    if (before?.complete && after?.complete) setLoaded(true);
-    return () => {
-      if (delayRef.current) window.clearTimeout(delayRef.current);
-    };
-  }, []);
-
-  // Reveal automatico una sola volta, all'ingresso della demo nel viewport.
-  useEffect(() => {
-    if (!loaded || doneRef.current) return;
+    if (!bothLoaded || autoDone.current) return;
     const el = chartRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
-      doneRef.current = true;
+      autoDone.current = true;
       setIndicator(true);
       return;
     }
@@ -403,19 +420,51 @@ export function MarketLensDemoPanel() {
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
-        if (doneRef.current) return;
-        doneRef.current = true;
+        observerRef.current = null;
+        if (autoDone.current) return;
+        autoDone.current = true;
         if (reduceRef.current) {
           setIndicator(true);
           return;
         }
-        delayRef.current = window.setTimeout(() => setIndicator(true), 300);
+        delayTimer.current = window.setTimeout(() => setIndicator(true), 300);
       },
       { threshold: 0.35 },
     );
+    observerRef.current = observer;
     observer.observe(el);
     return () => observer.disconnect();
-  }, [loaded, setIndicator]);
+  }, [bothLoaded, setIndicator]);
+
+  return (
+    <ExperienceContext.Provider
+      value={{
+        revealed,
+        scanning,
+        overlay,
+        setIndicator: selectIndicator,
+        selectOverlay,
+        chartRef,
+        reportLoaded,
+      }}
+    >
+      {children}
+    </ExperienceContext.Provider>
+  );
+}
+
+/** Pannello: header, grafico interattivo e controlli. */
+export function MarketLensDemoPanel() {
+  const { revealed, scanning, overlay, setIndicator, selectOverlay, chartRef, reportLoaded } =
+    useExperience();
+  const beforeRef = useRef<HTMLImageElement | null>(null);
+  const afterRef = useRef<HTMLImageElement | null>(null);
+
+  // Immagini già in cache al mount: l'evento onLoad potrebbe non scattare.
+  useEffect(() => {
+    if (beforeRef.current?.complete) reportLoaded('before');
+    if (afterRef.current?.complete) reportLoaded('after');
+  }, [reportLoaded]);
 
   const activeCaption = overlay ? overlays.find((o) => o.id === overlay)?.caption : null;
 
@@ -471,7 +520,7 @@ export function MarketLensDemoPanel() {
             loading="lazy"
             decoding="async"
             draggable={false}
-            onLoad={() => setLoaded(true)}
+            onLoad={() => reportLoaded('before')}
             className="absolute inset-0 h-full w-full select-none object-cover"
           />
           <img
@@ -483,14 +532,14 @@ export function MarketLensDemoPanel() {
             loading="lazy"
             decoding="async"
             draggable={false}
-            onLoad={() => setLoaded(true)}
-            className="absolute inset-0 h-full w-full select-none object-cover transition-[clip-path] duration-[1500ms] ease-[cubic-bezier(0.22,0.61,0.36,1)]"
+            onLoad={() => reportLoaded('after')}
+            className="absolute inset-0 h-full w-full select-none object-cover transition-[clip-path] duration-[1500ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] motion-reduce:transition-none"
             style={{ clipPath: revealed ? 'inset(0 0 0 0)' : 'inset(0 100% 0 0)' }}
           />
 
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 transition-[left,opacity] duration-[1500ms] ease-[cubic-bezier(0.22,0.61,0.36,1)]"
+            className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 transition-[left,opacity] duration-[1500ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] motion-reduce:transition-none"
             style={{
               left: revealed ? '100%' : '0%',
               opacity: scanning ? 1 : 0,

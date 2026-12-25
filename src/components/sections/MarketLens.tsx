@@ -35,102 +35,107 @@ export default function MarketLens({
       />
       <div className="container-page">
         {/*
-          Un'unica griglia responsive: su mobile segue l'ordine naturale del DOM
-          (titolo → descrizione → demo → prezzo → disclaimer → funzionalità);
-          da `lg` le quattro aree vengono riposizionate su due colonne.
+          Un'unica griglia responsive con una sola istanza della demo.
+          Su mobile i wrapper `contents` si sciolgono nel flusso a colonna
+          singola e gli `order` impongono l'ordine: titolo → descrizione → demo →
+          prezzo → disclaimer → funzionalità. Da `lg` i wrapper tornano blocchi e
+          dispongono due colonne indipendenti: così la demo (alta) non genera
+          spazio vuoto tra descrizione, prezzo e CTA nella colonna sinistra.
         */}
         <div className="grid min-w-0 gap-8 sm:gap-10 lg:grid-cols-12 lg:items-start">
           <MarketLensDemo>
-            {/* Area A — titolo e descrizione (colonna sinistra, desktop) */}
-            <div className="min-w-0 lg:col-span-5 lg:col-start-1 lg:row-start-1">
-              <span className="eyebrow">
-                <Eye className="h-3.5 w-3.5" />
-                PRODOTTO ONE-TIME
-              </span>
-              <h2 id="market-lens-heading" className="mt-5 heading-lg">
-                {ml.title}
-              </h2>
-              <p className="mt-4 sm:mt-5 body-lg">
-                {ml.tagline}
-              </p>
-              <p className="mt-3 sm:mt-4 text-sm text-av-muted sm:text-base leading-relaxed">
-                {ml.description}
-              </p>
-            </div>
+            {/* Colonna sinistra (desktop) */}
+            <div className="contents lg:col-span-5 lg:block lg:min-w-0">
+              <div className="order-1 min-w-0">
+                <span className="eyebrow">
+                  <Eye className="h-3.5 w-3.5" />
+                  PRODOTTO ONE-TIME
+                </span>
+                <h2 id="market-lens-heading" className="mt-5 heading-lg">
+                  {ml.title}
+                </h2>
+                <p className="mt-4 sm:mt-5 body-lg">
+                  {ml.tagline}
+                </p>
+                <p className="mt-3 sm:mt-4 text-sm text-av-muted sm:text-base leading-relaxed">
+                  {ml.description}
+                </p>
+              </div>
 
-            {/* Area B — esperienza interattiva (colonna destra, desktop) */}
-            <div className="w-full min-w-0 lg:col-span-7 lg:col-start-6 lg:row-start-1">
-              <MarketLensDemoPanel />
-            </div>
-
-            {/* Area C — prezzo, condizioni, CTA, disclaimer (colonna sinistra) */}
-            <div className="min-w-0 lg:col-span-5 lg:col-start-1 lg:row-start-2">
-              <div className="space-y-3 sm:space-y-4">
-                <div className="flex flex-wrap items-baseline gap-3">
-                  <span className="font-display text-4xl sm:text-5xl font-semibold text-av-green">
-                    39,90
-                  </span>
-                  <span className="text-sm sm:text-base text-av-muted">€ una tantum · IVA inclusa</span>
-                </div>
-                <ul className="space-y-1.5 sm:space-y-2 max-w-md text-sm text-av-muted/95">
-                  {ml.notes.map((note) => (
-                    <li key={note} className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-av-green" />
-                      <span className="leading-relaxed">{note}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                {owned ? (
-                  <div className="flex flex-wrap items-center gap-3 pt-0.5 sm:pt-1 w-full max-w-md">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-av-green-deep/40 bg-av-green/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-av-green">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Nel tuo account
+              <div className="order-3 min-w-0 lg:mt-8">
+                <div className="space-y-3 sm:space-y-4">
+                  <div className="flex flex-wrap items-baseline gap-3">
+                    <span className="font-display text-4xl sm:text-5xl font-semibold text-av-green">
+                      39,90
                     </span>
-                    <Link
-                      href="/area-membri/prodotti"
-                      className="btn-primary items-center gap-2 shadow-glow-green-sm"
-                    >
-                      <Package className="h-4 w-4" />
-                      Vai ai tuoi prodotti
-                      <ArrowRight className="h-4 w-4" />
-                    </Link>
+                    <span className="text-sm sm:text-base text-av-muted">€ una tantum · IVA inclusa</span>
                   </div>
-                ) : ent.status === 'payment_pending' ? (
-                  <div className="w-full max-w-md pt-0.5 sm:pt-1 space-y-2.5 sm:space-y-3">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-yellow-400/40 bg-yellow-400/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-yellow-300">
-                        <Clock className="h-3.5 w-3.5 animate-pulse" />
-                        Pagamento in corso
+                  <ul className="space-y-1.5 sm:space-y-2 max-w-md text-sm text-av-muted/95">
+                    {ml.notes.map((note) => (
+                      <li key={note} className="flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-av-green" />
+                        <span className="leading-relaxed">{note}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {owned ? (
+                    <div className="flex flex-wrap items-center gap-3 pt-0.5 sm:pt-1 w-full max-w-md">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-av-green-deep/40 bg-av-green/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-av-green">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Nel tuo account
                       </span>
                       <Link
                         href="/area-membri/prodotti"
-                        className="btn-ghost items-center gap-2 !py-2.5 !px-4 text-sm"
+                        className="btn-primary items-center gap-2 shadow-glow-green-sm"
                       >
-                        Controlla lo stato
+                        <Package className="h-4 w-4" />
+                        Vai ai tuoi prodotti
                         <ArrowRight className="h-4 w-4" />
                       </Link>
                     </div>
-                    <MarketLensCheckoutButton label="resume" />
-                  </div>
-                ) : (
-                  <div className="w-full max-w-md pt-0.5 sm:pt-1">
-                    <MarketLensCheckoutButton />
-                  </div>
-                )}
-              </div>
+                  ) : ent.status === 'payment_pending' ? (
+                    <div className="w-full max-w-md pt-0.5 sm:pt-1 space-y-2.5 sm:space-y-3">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-yellow-400/40 bg-yellow-400/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-yellow-300">
+                          <Clock className="h-3.5 w-3.5 animate-pulse" />
+                          Pagamento in corso
+                        </span>
+                        <Link
+                          href="/area-membri/prodotti"
+                          className="btn-ghost items-center gap-2 !py-2.5 !px-4 text-sm"
+                        >
+                          Controlla lo stato
+                          <ArrowRight className="h-4 w-4" />
+                        </Link>
+                      </div>
+                      <MarketLensCheckoutButton label="resume" />
+                    </div>
+                  ) : (
+                    <div className="w-full max-w-md pt-0.5 sm:pt-1">
+                      <MarketLensCheckoutButton />
+                    </div>
+                  )}
+                </div>
 
-              <p className="mt-5 sm:mt-6 text-xs leading-relaxed text-av-muted/90 max-w-md">
-                AV Market Lens è uno strumento di supporto all&apos;analisi tecnica e
-                non fornisce segnali personalizzati di acquisto o vendita. I marker
-                evidenziati derivano da condizioni tecniche predefinite, non
-                garantiscono risultati e non sostituiscono una valutazione personale.
-              </p>
+                <p className="mt-5 sm:mt-6 text-xs leading-relaxed text-av-muted/90 max-w-md">
+                  AV Market Lens è uno strumento di supporto all&apos;analisi tecnica e
+                  non fornisce segnali personalizzati di acquisto o vendita. I marker
+                  evidenziati derivano da condizioni tecniche predefinite, non
+                  garantiscono risultati e non sostituiscono una valutazione personale.
+                </p>
+              </div>
             </div>
 
-            {/* Area D — funzionalità e informazioni (colonna destra, desktop) */}
-            <div className="w-full min-w-0 lg:col-span-7 lg:col-start-6 lg:row-start-2">
-              <MarketLensFeatureList features={ml.features} />
+            {/* Colonna destra (desktop) */}
+            <div className="contents lg:col-span-7 lg:block lg:min-w-0">
+              <div className="order-2 w-full min-w-0">
+                <MarketLensDemoPanel />
+              </div>
+
+              <div className="order-4 w-full min-w-0 lg:mt-8">
+                <MarketLensFeatureList features={ml.features} />
+              </div>
             </div>
           </MarketLensDemo>
         </div>
