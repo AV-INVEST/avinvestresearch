@@ -23,6 +23,25 @@ import { buildDefaultSalesState } from '@/lib/sales/sales-shared';
 
 export const dynamic = 'force-dynamic';
 
+/**
+ * Separatore premium riutilizzabile tra le sezioni della homepage.
+ * Centralizza altezza, centratura e tonalità delle ondine MarketLine:
+ * un solo stile su desktop e mobile, senza margini negativi.
+ */
+function SectionDivider({
+  tone = 'green',
+  className = '',
+}: {
+  tone?: 'green' | 'gold';
+  className?: string;
+}) {
+  return (
+    <div aria-hidden="true" className={`container-page ${className}`}>
+      <MarketLine tone={tone} heightClassName="h-10 sm:h-12" />
+    </div>
+  );
+}
+
 export default async function HomePage() {
   const session = await auth().catch(() => null);
   const entitlements = session?.user
@@ -34,18 +53,21 @@ export default async function HomePage() {
     <>
       <SalesProvider initialState={salesState ?? buildDefaultSalesState()}>
         <Hero />
-        <div aria-hidden="true" className="relative -mt-4">
-          <MarketLine className="opacity-70" />
-        </div>
+        <SectionDivider className="mt-8 sm:mt-12" />
         <Positioning />
         <OfferOverview />
+        <SectionDivider />
         <TradingStarter entitlement={entitlements?.tradingStarter} />
+        <SectionDivider />
         <MarketLens entitlement={entitlements?.marketLens} />
+        <SectionDivider />
         <Courses
           entitlements={entitlements ?? undefined}
           isAuthenticated={Boolean(session?.user)}
         />
+        <SectionDivider tone="gold" />
         <OltreIlGrafico entitlement={entitlements?.oltreIlGrafico} />
+        <SectionDivider tone="gold" />
         <Method />
         <section
           aria-label="Candlestick showcase: scenari educativi"
@@ -56,7 +78,9 @@ export default async function HomePage() {
           </div>
         </section>
         <PerformanceSection />
+        <SectionDivider tone="gold" />
         <ResearchClub />
+        <SectionDivider tone="gold" />
         <About />
         <Testimonials />
         <CallMe />

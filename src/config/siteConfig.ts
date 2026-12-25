@@ -179,41 +179,9 @@ export const siteConfig = {
     title: 'AV Market Lens',
     tagline: 'L\'indicatore per leggere il contesto di mercato in pochi secondi, direttamente sul tuo grafico TradingView.',
     description:
-      'Strumento di supporto all\'analisi: mette in evidenza trend, livelli chiave, volatilità e sessioni di mercato, per una lettura più chiara del contesto.',
+      'Meno tempo a configurare il grafico, più informazioni per interpretare il mercato. Personalizza ciò che vuoi vedere e scegli tra le modalità Classic e Premium.',
     price: 39.9,
     currency: 'EUR',
-    features: [
-      {
-        key: 'sessions',
-        title: 'Sessioni globali',
-        text: 'Sydney, Tokyo, Londra e New York evidenziate sul grafico, con AV Session opzionale.',
-      },
-      {
-        key: 'candles',
-        title: 'Candele Daily D1',
-        text: 'Candela giornaliera corrente e fino a 15 precedenti, direttamente sul grafico.',
-      },
-      {
-        key: 'volume-profile',
-        title: 'Volume Profile',
-        text: 'Livelli POC, VAH e VAL della giornata precedente, quando il volume è disponibile.',
-      },
-      {
-        key: 'atr',
-        title: 'ATR giornaliero',
-        text: 'ATR del giorno precedente, range attuale e percentuale già utilizzata.',
-      },
-      {
-        key: 'trend',
-        title: 'SuperTrend',
-        text: 'Direzione del trend, cambi di regime e contatti con la SuperTrend.',
-      },
-      {
-        key: 'ema',
-        title: 'EMA 9/21/200',
-        text: 'Medie mobili attivabili per analizzare la dinamica del prezzo su diversi orizzonti.',
-      },
-    ],
     notes: [
       'Pagamento unico. IVA inclusa. Nessun abbonamento ricorrente.',
       'Indicatore e guida sono riservati all\'account che ha completato l\'acquisto. Vietata la condivisione.',

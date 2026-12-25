@@ -11,28 +11,106 @@ import {
   type RefObject,
 } from 'react';
 import {
+  Activity,
+  BarChart3,
+  BookOpen,
+  CalendarDays,
   ChartCandlestick,
-  ChartColumn,
-  ChartLine,
-  Clock,
-  Gauge,
-  Sparkles,
+  Check,
+  Globe,
+  Infinity as InfinityIcon,
+  LineChart,
+  ShieldCheck,
   TrendingUp,
+  X,
 } from 'lucide-react';
-import SwipeCarousel from '@/components/ui/SwipeCarousel';
 import GlassCard from '@/components/ui/GlassCard';
 
-/** Funzionalità mostrate nella colonna destra della sezione. */
-export type MarketLensFeature = { key: string; title: string; text: string };
+/* --- Confronto commerciale sincronizzato con lo switch --------------------- */
 
-const featureIcons: Record<string, typeof TrendingUp> = {
-  trend: TrendingUp,
-  ema: ChartLine,
-  candles: ChartCandlestick,
-  'volume-profile': ChartColumn,
-  sessions: Clock,
-  atr: Gauge,
-};
+type Benefit = { title: string; text: string };
+
+/**
+ * Sei benefici che cambiano con lo stato dell'indicatore.
+ * `with` descrive cosa si ottiene con AV Market Lens attivo,
+ * `without` il lavoro di analisi richiesto dal grafico di base.
+ */
+const comparison: { icon: typeof TrendingUp; with: Benefit; without: Benefit }[] = [
+  {
+    icon: Globe,
+    with: {
+      title: 'Mercati in evidenza',
+      text: 'Vedi quando iniziano e terminano le principali sessioni.',
+    },
+    without: {
+      title: 'Orari da cercare',
+      text: 'Devi individuare gli orari delle sessioni.',
+    },
+  },
+  {
+    icon: CalendarDays,
+    with: {
+      title: 'Fino a 16 giorni',
+      text: 'Osserva più giornate senza cambiare grafico.',
+    },
+    without: {
+      title: 'Una sola prospettiva',
+      text: 'Devi cambiare intervallo temporale per vedere le giornate.',
+    },
+  },
+  {
+    icon: BarChart3,
+    with: {
+      title: 'Prezzi da osservare',
+      text: 'Vedi dove si sono concentrati i volumi disponibili.',
+    },
+    without: {
+      title: 'Livelli da ricercare',
+      text: 'Devi analizzare separatamente i volumi.',
+    },
+  },
+  {
+    icon: Activity,
+    with: {
+      title: 'Movimento giornaliero',
+      text: 'Confronta il movimento di oggi con quello medio.',
+    },
+    without: {
+      title: 'Movimento da misurare',
+      text: 'Devi calcolare quanto si è già mosso il mercato.',
+    },
+  },
+  {
+    icon: TrendingUp,
+    with: {
+      title: 'Direzione in evidenza',
+      text: 'Visualizza il trend e i suoi cambiamenti.',
+    },
+    without: {
+      title: 'Trend da riconoscere',
+      text: 'Devi interpretare la direzione del prezzo.',
+    },
+  },
+  {
+    icon: LineChart,
+    with: {
+      title: 'Tre medie disponibili',
+      text: 'Osserva il prezzo nel breve, medio e lungo periodo.',
+    },
+    without: {
+      title: 'Configurazione manuale',
+      text: 'Devi aggiungere e configurare le medie.',
+    },
+  },
+];
+
+/** Contenuto sempre incluso nell'acquisto, indipendente dallo switch. */
+const included: { icon: typeof TrendingUp; label: string }[] = [
+  { icon: ChartCandlestick, label: 'Indicatore TradingView' },
+  { icon: BookOpen, label: 'Guida PDF' },
+  { icon: ShieldCheck, label: 'Licenza personale' },
+  { icon: InfinityIcon, label: 'Accesso illimitato' },
+];
 
 /* --- Stato condiviso tra pannello demo e lista funzionalità ---------------- */
 
@@ -59,7 +137,7 @@ function useExperience(): ExperienceValue {
  * Contenitore cliente dell'esperienza interattiva AV Market Lens.
  * Possiede observer, timeout e stato: così l'interazione manuale può annullare
  * l'animazione automatica in modo affidabile. Espone lo stato condiviso a
- * `MarketLensDemoPanel` e `MarketLensFeatureList`.
+ * `MarketLensDemoPanel` e `MarketLensComparison`.
  */
 export default function MarketLensDemo({ children }: { children: ReactNode }) {
   const [revealed, setRevealed] = useState(false);
@@ -263,7 +341,7 @@ export function MarketLensDemoPanel() {
             type="button"
             aria-pressed={!revealed}
             onClick={() => setIndicator(false)}
-            className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors duration-200 sm:text-sm ${
+            className={`flex min-h-[2.5rem] items-center justify-center rounded-lg px-3 py-2 text-center text-xs font-semibold leading-tight transition-colors duration-200 sm:text-sm ${
               revealed ? 'text-av-muted hover:text-white' : 'bg-av-green text-black'
             }`}
           >
@@ -273,7 +351,7 @@ export function MarketLensDemoPanel() {
             type="button"
             aria-pressed={revealed}
             onClick={() => setIndicator(true)}
-            className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors duration-200 sm:text-sm ${
+            className={`flex min-h-[2.5rem] items-center justify-center rounded-lg px-3 py-2 text-center text-xs font-semibold leading-tight transition-colors duration-200 sm:text-sm ${
               revealed ? 'bg-av-green text-black' : 'text-av-muted hover:text-white'
             }`}
           >
@@ -285,8 +363,29 @@ export function MarketLensDemoPanel() {
   );
 }
 
-/** Lista compatta delle funzionalità. */
-export function MarketLensFeatureList({ features }: { features: readonly MarketLensFeature[] }) {
+/**
+ * Confronto commerciale delle sei funzionalità, sincronizzato con lo switch.
+ * Con indicatore: accenti verdi e benefici concreti.
+ * Senza indicatore: accenti rossi attenuati e lavoro di analisi richiesto.
+ */
+export function MarketLensComparison() {
+  const { revealed } = useExperience();
+  const Mark = revealed ? Check : X;
+
+  const tone = revealed
+    ? {
+        header: 'text-av-green',
+        card: 'border-av-green-deep/40 bg-av-green/[0.07]',
+        icon: 'border-av-green-deep/50 bg-av-green/10 text-av-green',
+        mark: 'text-av-green',
+      }
+    : {
+        header: 'text-[#f87171]',
+        card: 'border-[#f87171]/25 bg-[#f87171]/[0.06]',
+        icon: 'border-[#f87171]/35 bg-[#f87171]/10 text-[#f87171]',
+        mark: 'text-[#f87171]',
+      };
+
   return (
     <GlassCard
       className="relative overflow-hidden border border-white/5 w-full min-w-0"
@@ -300,44 +399,60 @@ export function MarketLensFeatureList({ features }: { features: readonly MarketL
         className="absolute -right-24 -top-24 h-52 w-52 rounded-full bg-av-green/10 blur-3xl"
       />
       <div className="relative p-3.5 sm:p-5 w-full min-w-0">
-        <SwipeCarousel
-          ariaLabel="Funzionalità AV Market Lens"
-          viewportClassName="gap-2.5"
-          smViewportClassName="sm:grid sm:grid-cols-2 sm:gap-3 sm:overflow-visible"
-          itemClassName="basis-[100%] max-w-[100%] sm:basis-auto sm:max-w-none sm:w-full"
-          items={features.map((f) => {
-            const Icon = featureIcons[f.key] ?? Sparkles;
+        <p
+          className={`text-center font-display text-[13px] font-semibold leading-tight whitespace-nowrap transition-colors duration-300 sm:text-[15px] ${tone.header}`}
+        >
+          {revealed ? 'Più informazioni, meno passaggi.' : 'Solo il grafico di base.'}
+        </p>
+
+        <div className="mt-3.5 grid auto-rows-fr grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+          {comparison.map((item) => {
+            const Icon = item.icon;
+            const benefit = revealed ? item.with : item.without;
             return (
               <div
-                key={f.key}
-                className="group h-full w-full rounded-xl border border-av-line bg-av-bg-2/40 p-2.5 transition-colors duration-300 hover:border-av-green-deep/40 hover:bg-av-surface sm:p-3.5"
+                key={item.with.title}
+                className={`flex h-full flex-col rounded-xl border p-2.5 transition-colors duration-300 sm:p-3.5 ${tone.card}`}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="grid h-8 w-8 flex-none place-items-center rounded-lg border border-av-green-deep/50 bg-av-green/10 text-av-green transition-all group-hover:shadow-glow-green-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`grid h-8 w-8 flex-none place-items-center rounded-lg border transition-colors duration-300 ${tone.icon}`}
+                  >
                     <Icon className="h-4 w-4" />
-                  </div>
-                  <h3 className="font-display text-[13px] sm:text-sm font-semibold text-white leading-tight break-words">
-                    {f.title}
-                  </h3>
+                  </span>
+                  <Mark
+                    aria-hidden="true"
+                    className={`h-3.5 w-3.5 flex-none transition-colors duration-300 ${tone.mark}`}
+                  />
                 </div>
-                <p className="mt-1.5 text-[11px] sm:text-xs leading-snug text-av-muted/95 break-words">
-                  {f.text}
+                <h3 className="mt-2 font-display text-[13px] font-semibold leading-tight text-white break-words sm:text-sm">
+                  {benefit.title}
+                </h3>
+                <p className="mt-1 text-[11px] leading-snug text-av-muted/95 break-words sm:text-xs">
+                  {benefit.text}
                 </p>
               </div>
             );
           })}
-        />
+        </div>
 
-        <div className="relative mt-3.5 sm:mt-4 flex flex-wrap items-center gap-1.5 sm:gap-2 border-t border-av-line pt-3.5 sm:pt-4 w-full min-w-0">
-          <span className="text-xs font-medium text-av-muted sm:text-sm shrink-0">
-            Cosa ricevi dopo il pagamento:
-          </span>
-          <span className="chip !py-1 border border-av-green-deep/40 bg-av-green/10 text-av-green">
-            Pine Script
-          </span>
-          <span className="chip !py-1">Guida PDF</span>
-          <span className="chip !py-1">Licenza personale</span>
-          <span className="chip !py-1">Accesso illimitato</span>
+        <div className="relative mt-3.5 w-full min-w-0 border-t border-av-line pt-3.5 sm:mt-4 sm:pt-4">
+          <p className="text-center text-[11px] font-semibold uppercase tracking-[0.16em] text-av-muted sm:text-xs">
+            Incluso nell&apos;acquisto
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
+            {included.map(({ icon: Icon, label }) => (
+              <div
+                key={label}
+                className="flex items-center gap-2 rounded-xl border border-av-line bg-av-bg-2/40 px-2.5 py-2 sm:justify-center"
+              >
+                <Icon className="h-4 w-4 flex-none text-av-green" />
+                <span className="text-[11px] font-medium leading-tight text-white/90 sm:text-xs">
+                  {label}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </GlassCard>
