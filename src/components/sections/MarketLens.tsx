@@ -38,13 +38,14 @@ export default function MarketLens({
           Un'unica griglia responsive con una sola istanza della demo.
           Su mobile i wrapper `contents` si sciolgono nel flusso a colonna
           singola e gli `order` impongono l'ordine: titolo → descrizione → demo →
-          prezzo → disclaimer → funzionalità. Da `lg` i wrapper tornano blocchi e
-          dispongono due colonne indipendenti: così la demo (alta) non genera
-          spazio vuoto tra descrizione, prezzo e CTA nella colonna sinistra.
+          prezzo → confronto → disclaimer. Da `lg` la prima riga dispone due
+          colonne (presentazione + acquisto a sinistra, demo a destra) e il
+          confronto occupa una seconda riga a tutta larghezza (`col-span-12`),
+          così non resta spazio vuoto sotto la colonna sinistra.
         */}
         <div className="grid min-w-0 gap-8 sm:gap-10 lg:grid-cols-12 lg:items-start">
           <MarketLensDemo>
-            {/* Colonna sinistra (desktop) */}
+            {/* Prima riga – colonna sinistra (desktop): presentazione + acquisto */}
             <div className="contents lg:col-span-5 lg:block lg:min-w-0">
               <div className="order-1 min-w-0">
                 <span className="eyebrow">
@@ -117,25 +118,29 @@ export default function MarketLens({
                     </div>
                   )}
                 </div>
-
-                <p className="mt-5 sm:mt-6 text-xs leading-relaxed text-av-muted/90 max-w-md">
-                  AV Market Lens è uno strumento di supporto all&apos;analisi tecnica e
-                  non fornisce segnali personalizzati di acquisto o vendita. I marker
-                  evidenziati derivano da condizioni tecniche predefinite, non
-                  garantiscono risultati e non sostituiscono una valutazione personale.
-                </p>
               </div>
             </div>
 
-            {/* Colonna destra (desktop) */}
+            {/* Prima riga – colonna destra (desktop): demo interattiva */}
             <div className="contents lg:col-span-7 lg:block lg:min-w-0">
               <div className="order-2 w-full min-w-0">
                 <MarketLensDemoPanel />
               </div>
+            </div>
 
-              <div className="order-4 w-full min-w-0 lg:mt-8">
-                <MarketLensComparison />
-              </div>
+            {/* Seconda riga: confronto a tutta larghezza, sotto entrambe le colonne */}
+            <div className="order-4 w-full min-w-0 lg:col-span-12">
+              <MarketLensComparison />
+            </div>
+
+            {/* Disclaimer a chiusura dell'intera sezione commerciale */}
+            <div className="order-5 w-full min-w-0 lg:col-span-12">
+              <p className="mx-auto max-w-3xl text-center text-xs leading-relaxed text-av-muted/90">
+                AV Market Lens è uno strumento di supporto all&apos;analisi tecnica e
+                non fornisce segnali personalizzati di acquisto o vendita. I marker
+                evidenziati derivano da condizioni tecniche predefinite, non
+                garantiscono risultati e non sostituiscono una valutazione personale.
+              </p>
             </div>
           </MarketLensDemo>
         </div>

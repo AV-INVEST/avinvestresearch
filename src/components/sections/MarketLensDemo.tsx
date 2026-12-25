@@ -55,7 +55,7 @@ const comparison: { icon: typeof TrendingUp; with: Benefit; without: Benefit }[]
     },
     without: {
       title: 'Una sola prospettiva',
-      text: 'Devi cambiare intervallo temporale per vedere le giornate.',
+      text: 'Devi cambiare grafico.',
     },
   },
   {
@@ -408,7 +408,6 @@ export function MarketLensComparison() {
         <div className="mt-3.5 grid auto-rows-fr grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
           {comparison.map((item) => {
             const Icon = item.icon;
-            const benefit = revealed ? item.with : item.without;
             return (
               <div
                 key={item.with.title}
@@ -425,12 +424,30 @@ export function MarketLensComparison() {
                     className={`h-3.5 w-3.5 flex-none transition-colors duration-300 ${tone.mark}`}
                   />
                 </div>
-                <h3 className="mt-2 font-display text-[13px] font-semibold leading-tight text-white break-words sm:text-sm">
-                  {benefit.title}
-                </h3>
-                <p className="mt-1 text-[11px] leading-snug text-av-muted/95 break-words sm:text-xs">
-                  {benefit.text}
-                </p>
+                {/*
+                  Le due varianti (con/senza indicatore) restano impilate nella
+                  stessa cella di griglia: l'altezza della card è sempre quella
+                  del testo più lungo, quindi lo switch non genera salti verticali
+                  né sposta i contenuti successivi.
+                */}
+                <div className="mt-2 grid">
+                  <div className={`col-start-1 row-start-1 ${revealed ? '' : 'invisible'}`}>
+                    <h3 className="font-display text-[13px] font-semibold leading-tight text-white break-words sm:text-sm">
+                      {item.with.title}
+                    </h3>
+                    <p className="mt-1 text-[11px] leading-snug text-av-muted/95 break-words sm:text-xs">
+                      {item.with.text}
+                    </p>
+                  </div>
+                  <div className={`col-start-1 row-start-1 ${revealed ? 'invisible' : ''}`}>
+                    <h3 className="font-display text-[13px] font-semibold leading-tight text-white break-words sm:text-sm">
+                      {item.without.title}
+                    </h3>
+                    <p className="mt-1 text-[11px] leading-snug text-av-muted/95 break-words sm:text-xs">
+                      {item.without.text}
+                    </p>
+                  </div>
+                </div>
               </div>
             );
           })}
@@ -444,7 +461,7 @@ export function MarketLensComparison() {
             {included.map(({ icon: Icon, label }) => (
               <div
                 key={label}
-                className="flex items-center gap-2 rounded-xl border border-av-line bg-av-bg-2/40 px-2.5 py-2 sm:justify-center"
+                className="flex min-h-[2.75rem] items-center gap-2 rounded-xl border border-av-line bg-av-bg-2/40 px-2.5 py-2 sm:justify-center lg:whitespace-nowrap"
               >
                 <Icon className="h-4 w-4 flex-none text-av-green" />
                 <span className="text-[11px] font-medium leading-tight text-white/90 sm:text-xs">
