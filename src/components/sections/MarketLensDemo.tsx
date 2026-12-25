@@ -281,7 +281,22 @@ export function MarketLensDemoPanel() {
                 boxShadow: revealed ? '0 0 8px #00ff6a' : 'none',
               }}
             />
-            {revealed ? 'Indicatore attivo' : 'Indicatore disattivato'}
+            {/*
+              Le due diciture occupano la stessa cella di griglia: la larghezza
+              del badge resta quella della dicitura più lunga in entrambi gli
+              stati, quindi lo switch non sposta il bordo né refluisce l'header.
+            */}
+            <span className="grid">
+              <span
+                aria-hidden="true"
+                className="invisible col-start-1 row-start-1"
+              >
+                Indicatore disattivato
+              </span>
+              <span className="col-start-1 row-start-1">
+                {revealed ? 'Indicatore attivo' : 'Indicatore disattivato'}
+              </span>
+            </span>
           </span>
         </div>
 

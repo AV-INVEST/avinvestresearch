@@ -37,11 +37,12 @@ export default function MarketLens({
         {/*
           Un'unica griglia responsive con una sola istanza della demo.
           Su mobile i wrapper `contents` si sciolgono nel flusso a colonna
-          singola e gli `order` impongono l'ordine: titolo → descrizione → demo →
-          prezzo → confronto → disclaimer. Da `lg` la prima riga dispone due
-          colonne (presentazione + acquisto a sinistra, demo a destra) e il
-          confronto occupa una seconda riga a tutta larghezza (`col-span-12`),
-          così non resta spazio vuoto sotto la colonna sinistra.
+          singola e gli `order` impongono l'ordine: titolo → demo → confronto
+          (sei card + "Incluso nell'acquisto") → prezzo/commerciale → disclaimer.
+          Da `lg` la prima riga dispone due colonne (presentazione + acquisto a
+          sinistra, demo a destra) e il confronto occupa una seconda riga a
+          tutta larghezza (`col-span-12`), così non resta spazio vuoto sotto la
+          colonna sinistra.
         */}
         <div className="grid min-w-0 gap-8 sm:gap-10 lg:grid-cols-12 lg:items-start">
           <MarketLensDemo>
@@ -56,14 +57,15 @@ export default function MarketLens({
                   {ml.title}
                 </h2>
                 <p className="mt-4 sm:mt-5 body-lg">
-                  {ml.tagline}
+                  Tutte le informazioni essenziali, in un unico indicatore
+                  TradingView.
                 </p>
                 <p className="mt-3 sm:mt-4 text-sm text-av-muted sm:text-base leading-relaxed">
-                  {ml.description}
+                  Personalizzabile. Modalità Classic e Premium.
                 </p>
               </div>
 
-              <div className="order-3 min-w-0 lg:mt-8">
+              <div className="order-4 min-w-0 lg:mt-8">
                 <div className="space-y-3 sm:space-y-4">
                   <div className="flex flex-wrap items-baseline gap-3">
                     <span className="font-display text-4xl sm:text-5xl font-semibold text-av-green">
@@ -129,7 +131,7 @@ export default function MarketLens({
             </div>
 
             {/* Seconda riga: confronto a tutta larghezza, sotto entrambe le colonne */}
-            <div className="order-4 w-full min-w-0 lg:col-span-12">
+            <div className="order-3 w-full min-w-0 lg:col-span-12">
               <MarketLensComparison />
             </div>
 
