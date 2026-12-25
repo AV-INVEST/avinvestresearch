@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
-import { Play, ShieldAlert, Cookie } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Play, ShieldAlert, Cookie, Info } from 'lucide-react';
 import { useSales } from '@/lib/sales/sales-client';
 import { parseYouTubeId } from '@/lib/sales/sales-shared';
 import { useCookieConsent } from '@/components/cookie/CookieConsentContext';
@@ -21,9 +21,12 @@ const HERO_VIDEO_THUMB_SRC = '/images/hero-video-thumb.webp';
  * testimonianze configurato dall'amministratore.
  *
  * - Senza video valido o con switch OFF mostra il `fallback` (grafico originale).
- * - Nessuna richiesta a servizi esterni prima del clic: la copertina è una
- *   copia locale della miniatura oppure, in mancanza, un fallback grafico.
- * - Al clic carica il player da `youtube-nocookie.com`, restando nel sito.
+ * - Nessuna richiesta a servizi esterni prima della scelta: la copertina è una
+ *   copia locale della miniatura (nessun contatto con YouTube/i.ytimg.com).
+ * - Il player YouTube viene caricato solo se la categoria "Contenuti esterni" è
+ *   autorizzata, oppure dopo un'autorizzazione esplicita e informata per questa
+ *   singola riproduzione: un semplice click generico non vale come consenso.
+ * - Alla revoca della categoria, un eventuale iframe attivo viene rimosso.
  */
 export default function HeroVideoMedia({ fallback }: { fallback: ReactNode }) {
   const { heroVideo } = useSales();
@@ -37,10 +40,20 @@ export default function HeroVideoMedia({ fallback }: { fallback: ReactNode }) {
 function HeroVideoPanel({ videoId, title }: { videoId: string; title: string }) {
   const { state, setOpen } = useCookieConsent();
   const [playing, setPlaying] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   // Se la copia locale non è disponibile si ricade sul fallback grafico.
   const [thumbBroken, setThumbBroken] = useState(false);
-  const consentGiven =
-    state.timestamp > 0 && (state.categories.analitici || state.categories.marketing);
+
+  const externalAllowed = state.timestamp > 0 && state.categories.esterni === true;
+
+  // Revoca o assenza di autorizzazione: nessun nuovo caricamento e rimozione
+  // dell'iframe eventualmente attivo.
+  useEffect(() => {
+    if (!externalAllowed) {
+      setPlaying(false);
+      setConfirming(false);
+    }
+  }, [externalAllowed]);
 
   const thumbSrc =
     videoId === HERO_VIDEO_THUMB_ID && !thumbBroken ? HERO_VIDEO_THUMB_SRC : null;
@@ -48,6 +61,14 @@ function HeroVideoPanel({ videoId, title }: { videoId: string; title: string }) 
   const iframeSrc = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(
     videoId,
   )}?rel=0&autoplay=1`;
+
+  const handlePlayClick = () => {
+    if (externalAllowed) {
+      setPlaying(true);
+    } else {
+      setConfirming(true);
+    }
+  };
 
   return (
     <div className="relative mx-auto w-full max-w-[560px] animate-fade-in [animation-delay:400ms]">
@@ -73,10 +94,53 @@ function HeroVideoPanel({ videoId, title }: { videoId: string; title: string }) 
               referrerPolicy="strict-origin-when-cross-origin"
               allowFullScreen
             />
+          ) : confirming ? (
+            <div className="absolute inset-0 grid place-items-center p-3 sm:p-4">
+              <div className="w-full max-w-md rounded-xl border border-av-line bg-av-surface/90 p-4 text-left backdrop-blur">
+                <div className="flex items-start gap-2.5">
+                  <Info className="mt-0.5 h-4 w-4 flex-none text-av-green" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-white">
+                      Contenuto esterno (YouTube)
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-av-muted sm:text-sm">
+                      Riproducendo, il video viene caricato da YouTube (Google).
+                      L&apos;autorizzazione vale per questa singola riproduzione e
+                      non equivale ad accettare le categorie analitiche o marketing.
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPlaying(true)}
+                        className="btn-primary !py-2 !px-3 text-xs sm:text-sm"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        Autorizza e riproduci
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirming(false)}
+                        className="btn-ghost !py-2 !px-3 text-xs sm:text-sm"
+                      >
+                        Annulla
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOpen(true, true)}
+                        className="btn-ghost !py-2 !px-3 text-xs sm:text-sm"
+                      >
+                        <Cookie className="h-3.5 w-3.5 text-av-green" />
+                        Preferenze cookie
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           ) : (
             <button
               type="button"
-              onClick={() => setPlaying(true)}
+              onClick={handlePlayClick}
               className="group absolute inset-0 grid place-items-center focus-visible:outline-none"
               aria-label={`Riproduci il video: ${title || 'Video testimonianze'}`}
             >
@@ -120,15 +184,16 @@ function HeroVideoPanel({ videoId, title }: { videoId: string; title: string }) 
           )}
         </div>
 
-        {!playing ? (
+        {!playing && !confirming ? (
           <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-relaxed text-av-muted">
             <ShieldAlert className="h-3.5 w-3.5 flex-none text-av-green" />
-            <span aria-hidden="true">Video ospitato su YouTube</span>
+            <span>Video ospitato su YouTube</span>
             <span className="sr-only">
-              Premendo Play carichi un contenuto esterno da YouTube
-              (youtube-nocookie.com).
+              La modalità youtube-nocookie riduce ma non elimina il trattamento di
+              dati da parte di YouTube/Google: il player viene caricato solo dopo la
+              tua autorizzazione.
             </span>
-            {!consentGiven ? (
+            {!externalAllowed ? (
               <button
                 type="button"
                 onClick={() => setOpen(true, true)}

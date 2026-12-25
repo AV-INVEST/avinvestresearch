@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Cookie, X, ChevronRight, Settings, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { Cookie, X, ChevronRight, Settings, CheckCircle2, ShieldCheck, Info } from 'lucide-react';
 import { cookieCategories, type CookieCategory } from '@/config/cookieConfig';
 import { useCookieConsent } from './CookieConsentContext';
 
@@ -10,23 +10,42 @@ export default function CookieConsent() {
     open,
     showPreferences,
     state,
+    hasValidConsent,
     setOpen,
     acceptAll,
     rejectNonNecessary,
     savePreferences,
     togglePreferences,
-  } = useCookieConsentUi();
+  } = useCookieConsent();
 
   const [selected, setSelected] = useState<Record<CookieCategory, boolean>>(
     state.categories,
   );
   const panelRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const firstFocusRef = useRef<HTMLElement | null>(null);
 
+  // Le selezioni locali seguono lo stato memorizzato quando cambia o alla riapertura.
   useEffect(() => {
     setSelected(state.categories);
   }, [state.categories, open]);
+
+  /**
+   * Chiusura tramite X / Escape / click sullo sfondo.
+   * - Se esiste già una scelta valida: chiude senza modificarla.
+   * - Al primo accesso, senza scelta valida: equivale al rifiuto di tutti i
+   *   cookie facoltativi, e la scelta viene memorizzata.
+   * In nessun caso un click generico, lo scroll o la navigazione valgono come
+   * consenso.
+   */
+  const dismiss = useCallback(() => {
+    if (hasValidConsent) {
+      setOpen(false, false);
+      triggerRef.current?.focus?.();
+      return;
+    }
+    rejectNonNecessary();
+    triggerRef.current?.focus?.();
+  }, [hasValidConsent, setOpen, rejectNonNecessary]);
 
   useEffect(() => {
     if (!open) return;
@@ -34,8 +53,7 @@ export default function CookieConsent() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        setOpen(false, false);
-        triggerRef.current?.focus?.();
+        dismiss();
       }
       if (e.key === 'Tab') {
         const root = panelRef.current;
@@ -68,19 +86,20 @@ export default function CookieConsent() {
         'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
       );
       if (focusable.length) {
-        firstFocusRef.current = focusable[0];
         requestAnimationFrame(() => focusable[0].focus());
       }
     }
 
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, setOpen]);
+  }, [open, dismiss]);
 
   const handleSavePreferences = useCallback(() => {
     savePreferences(selected);
   }, [savePreferences, selected]);
 
-  const openPanel = () => setOpen(true, showPreferences);
+  // Rifiuto e accettazione hanno la stessa rilevanza visiva e le stesse dimensioni.
+  const primaryActionClass =
+    'btn-primary !py-3 w-full justify-center text-center leading-tight';
 
   return (
     <>
@@ -96,7 +115,7 @@ export default function CookieConsent() {
 
       {open ? (
         <div
-          className="fixed inset-0 z-[60] flex items-end justify-center px-3 pb-24 pt-10 sm:items-center sm:pb-0"
+          className="fixed inset-0 z-[60] flex items-end justify-center px-3 pb-24 pt-10 sm:items-center sm:px-6 sm:pb-0"
           role="dialog"
           aria-modal="true"
           aria-labelledby="cookie-title"
@@ -104,11 +123,11 @@ export default function CookieConsent() {
           <div
             aria-hidden="true"
             className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade-in"
-            onClick={() => setOpen(false, false)}
+            onClick={dismiss}
           />
           <div
             ref={panelRef}
-            className="relative z-10 w-full max-w-lg rounded-2xl border border-av-line bg-av-bg/95 shadow-[0_20px_80px_rgba(0,0,0,0.7)] backdrop-blur-xl animate-fade-in-up"
+            className="relative z-10 max-h-[85vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-av-line bg-av-bg/95 shadow-[0_20px_80px_rgba(0,0,0,0.7)] backdrop-blur-xl animate-fade-in-up"
           >
             <div className="flex items-start justify-between gap-4 border-b border-av-line p-4 sm:p-6">
               <div className="flex items-start gap-3">
@@ -121,16 +140,16 @@ export default function CookieConsent() {
                   </h2>
                   <p className="mt-1 text-sm text-av-muted">
                     Usiamo cookie e tecnologie simili per garantire il corretto
-                    funzionamento del sito e, solo con il tuo consenso, per funzionalità
-                    aggiuntive, analisi e marketing.
+                    funzionamento del sito e, solo con il tuo consenso, per
+                    funzionalità aggiuntive, analisi, contenuti esterni e marketing.
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false, false)}
-                className="grid h-9 w-9 flex-none place-items-center rounded-lg text-av-muted transition-colors hover:bg-av-surface hover:text-white"
-                aria-label="Chiudi pannello cookie"
+                onClick={dismiss}
+                className="grid h-10 w-10 flex-none place-items-center rounded-lg border border-av-line bg-av-surface/50 text-av-muted transition-colors hover:bg-av-surface hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-av-green"
+                aria-label="Chiudi il pannello cookie"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -168,7 +187,7 @@ export default function CookieConsent() {
                                 }
                                 aria-label={`Abilita categoria ${cat.label}`}
                               />
-                              <div className="h-6 w-11 rounded-full border border-av-line bg-av-bg-2 transition-colors peer-checked:border-av-green-deep peer-checked:bg-av-green/20 peer-disabled:opacity-60" />
+                              <div className="h-6 w-11 rounded-full border border-av-line bg-av-bg-2 transition-colors peer-checked:border-av-green-deep peer-checked:bg-av-green/20 peer-disabled:opacity-60 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-av-green" />
                               <div className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-av-muted transition-all peer-checked:translate-x-5 peer-checked:bg-av-green peer-disabled:opacity-60" />
                             </label>
                           </div>
@@ -187,14 +206,14 @@ export default function CookieConsent() {
                   <button
                     type="button"
                     onClick={togglePreferences}
-                    className="btn-ghost !py-3"
+                    className="btn-ghost !py-3 w-full justify-center sm:w-auto"
                   >
                     Indietro
                   </button>
                   <button
                     type="button"
                     onClick={handleSavePreferences}
-                    className="btn-primary !py-3"
+                    className="btn-primary !py-3 w-full justify-center sm:w-auto"
                   >
                     Salva preferenze
                     <ChevronRight className="h-4 w-4" />
@@ -211,23 +230,39 @@ export default function CookieConsent() {
                       className="text-white underline decoration-av-green/50 underline-offset-4 hover:text-av-green"
                     >
                       Cookie Policy
+                    </a>{' '}
+                    e l&apos;
+                    <a
+                      href="/privacy"
+                      className="text-white underline decoration-av-green/50 underline-offset-4 hover:text-av-green"
+                    >
+                      Privacy Policy
                     </a>
-                    . Puoi aprire questo pannello in qualsiasi momento dal footer o
-                    dall&apos;icona in basso a destra.
+                    . Puoi modificare le preferenze in qualsiasi momento dal
+                    footer o dall&apos;icona in basso a destra.
+                  </p>
+                  <p className="flex items-start gap-2 rounded-xl border border-av-line bg-av-surface/40 p-3 text-av-muted">
+                    <Info className="mt-0.5 h-3.5 w-3.5 flex-none text-av-green" />
+                    <span>
+                      Chiudendo con la X (o premendo Esc) senza esprimerti, verranno
+                      mantenuti solo i cookie necessari e questa scelta sarà
+                      memorizzata. La semplice navigazione o la chiusura del pannello
+                      non valgono come consenso ai cookie facoltativi.
+                    </span>
                   </p>
                 </div>
-                <div className="mt-5 grid gap-2 sm:grid-cols-3 sm:items-center">
+                <div className="mt-5 grid gap-2 sm:grid-cols-3 sm:items-stretch">
                   <button
                     type="button"
                     onClick={rejectNonNecessary}
-                    className="btn-ghost !py-3 justify-center"
+                    className={primaryActionClass}
                   >
-                    Rifiuta non necessari
+                    Rifiuta facoltativi
                   </button>
                   <button
                     type="button"
                     onClick={togglePreferences}
-                    className="btn-ghost !py-3 justify-center"
+                    className={primaryActionClass}
                   >
                     <Settings className="h-4 w-4" />
                     Personalizza
@@ -235,7 +270,7 @@ export default function CookieConsent() {
                   <button
                     type="button"
                     onClick={acceptAll}
-                    className="btn-primary !py-3 justify-center shadow-glow-green-sm"
+                    className={primaryActionClass}
                   >
                     Accetta tutti
                     <ChevronRight className="h-4 w-4" />
@@ -248,9 +283,4 @@ export default function CookieConsent() {
       ) : null}
     </>
   );
-}
-
-function useCookieConsentUi() {
-  const ctx = useCookieConsent();
-  return ctx;
 }

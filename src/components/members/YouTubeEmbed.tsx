@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Play, ShieldAlert, Cookie, Clock } from 'lucide-react';
 import { useCookieConsent } from '@/components/cookie/CookieConsentContext';
 
@@ -16,9 +16,15 @@ interface Props {
 export default function YouTubeEmbed({ youtubeId, lessonTitle, startSec, onTimeUpdate, onPause, durationSec }: Props) {
   const { state, setOpen } = useCookieConsent();
   const [showIframe, setShowIframe] = useState(false);
-  const consentGiven =
-    state.timestamp > 0 &&
-    (state.categories.analitici || state.categories.marketing);
+  const externalAllowed =
+    state.timestamp > 0 && state.categories.esterni === true;
+
+  // Alla revoca (o assenza) della categoria "Contenuti esterni": rimuove un
+  // eventuale iframe attivo e impedisce nuovi caricamenti automatici. La
+  // riproduzione richiede una nuova autorizzazione esplicita.
+  useEffect(() => {
+    if (!externalAllowed) setShowIframe(false);
+  }, [externalAllowed]);
 
   const iframeTitle = useMemo(() => {
     const base = lessonTitle ? `${lessonTitle} - ` : '';
@@ -40,7 +46,7 @@ export default function YouTubeEmbed({ youtubeId, lessonTitle, startSec, onTimeU
     );
   }
 
-  const canShow = showIframe || consentGiven;
+  const canShow = showIframe || externalAllowed;
 
   if (!canShow) {
     return (
@@ -57,11 +63,15 @@ export default function YouTubeEmbed({ youtubeId, lessonTitle, startSec, onTimeU
                   Contenuto esterno YouTube
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-av-muted">
-                  Questo video &egrave; ospitato su YouTube (Google) tramite il
-                  dominio privacy friendly <code className="font-mono text-av-green">youtube-nocookie.com</code>.
-                  Per caricarlo puoi accettare i cookie analitici e marketing
-                  dalle preferenze oppure confermare manualmente con il
-                  pulsante Play.
+                  Questo video &egrave; ospitato su YouTube (Google). Per
+                  caricarlo puoi autorizzare la categoria &ldquo;Contenuti
+                  esterni&rdquo; dalle preferenze, oppure confermare la
+                  riproduzione di questa singola lezione con il pulsante qui
+                  sotto. L&apos;autorizzazione alla riproduzione non equivale ad
+                  accettare le categorie analitiche o marketing, e il dominio
+                  <code className="mx-1 font-mono text-av-green">youtube-nocookie.com</code>
+                  riduce ma non elimina il trattamento di dati da parte di
+                  YouTube/Google.
                 </p>
                 <div className="mt-5 flex flex-wrap gap-2.5">
                   <button
@@ -70,7 +80,7 @@ export default function YouTubeEmbed({ youtubeId, lessonTitle, startSec, onTimeU
                     className="btn-primary !py-2.5 !px-4 text-sm items-center justify-center gap-2 shadow-glow-green-sm"
                   >
                     <Play className="h-4 w-4" />
-                    Play e carica video
+                    Autorizza e riproduci questa lezione
                   </button>
                   <button
                     type="button"

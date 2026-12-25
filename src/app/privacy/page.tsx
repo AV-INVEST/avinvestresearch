@@ -95,6 +95,11 @@ export default function PrivacyPage() {
             Tracciamento del progresso personale nell&apos;area membri.
           </li>
           <li>
+            Gestione del consenso ai cookie e alle tecnologie simili, inclusa la
+            verifica lato server della presenza di un consenso valido per le
+            finalit&agrave; facoltative.
+          </li>
+          <li>
             Prenotazione di call informative tramite link a Calendly.
           </li>
           <li>
@@ -272,10 +277,18 @@ export default function PrivacyPage() {
             segnalibri e stati di avanzamento).
           </li>
           <li>
-            <strong className="text-white">Preferenze cookie</strong>: lo stato
-            del consenso o rifiuto alle singole categorie di cookie, come
-            descritto nella Cookie Policy, viene memorizzato localmente sul
-            dispositivo tramite storage di primo partito.
+            <strong className="text-white">Preferenze e stato del consenso cookie</strong>:
+            lo stato del consenso o rifiuto alle singole categorie di cookie,
+            come descritto nella Cookie Policy, viene memorizzato localmente sul
+            dispositivo tramite storage di primo partito (voce
+            <span className="mx-1 font-mono text-xs text-white">av-consent</span>)
+            con validit&agrave; di 12 mesi dalla scelta. Per rendere verificabile
+            anche lato server la presenza di un consenso marketing valido
+            &egrave; inoltre utilizzato un cookie tecnico di primo partito,
+            minimale e firmato (voce
+            <span className="mx-1 font-mono text-xs text-white">av-consent-state</span>),
+            coerente con la versione e la durata del consenso e rimosso alla
+            revoca.
           </li>
         </ul>
 
@@ -357,7 +370,7 @@ export default function PrivacyPage() {
           <li>
             <strong className="text-white">D. Consenso esplicito dell&apos;interessato (art. 6.1.a GDPR)</strong>
             <br />
-            - Installazione di cookie non necessari (categorie preferenze, analitici, marketing) dopo la raccolta del consenso tramite il banner, ai sensi e nei modi descritti nella Cookie Policy.
+            - Installazione di cookie non necessari (categorie preferenze, analitici, contenuti esterni, marketing) dopo la raccolta del consenso tramite il banner, ai sensi e nei modi descritti nella Cookie Policy.
             <br />
             - Eventuali comunicazioni promozionali, newsletter o campagne di marketing diretto, se e quando attivate e solo dopo consenso esplicito e specifico.
             <br />
@@ -446,8 +459,15 @@ export default function PrivacyPage() {
             se richiesto da obblighi di legge o da cause di contestazione.
           </li>
           <li>
-            <strong className="text-white">Consensi cookie</strong>: memorizzati
-            localmente per 12 mesi, come descritto nella Cookie Policy.
+            <strong className="text-white">Consensi cookie e stato del consenso</strong>:
+            le preferenze sono memorizzate localmente sul dispositivo per 12 mesi
+            dalla scelta; lo stato tecnico del consenso marketing (cookie
+            <span className="mx-1 font-mono text-[11px] text-white">av-consent-state</span>)
+            e l&apos;eventuale riferimento Partner automatico (cookie
+            <span className="mx-1 font-mono text-[11px] text-white">av-partner-ref</span>,
+            30 giorni) sono conservati per il tempo coerente con la rispettiva
+            finalit&agrave; e rimossi alla revoca. Per ogni dettaglio si rimanda
+            alla Cookie Policy.
           </li>
         </ul>
         <p className="mt-2 text-xs text-av-muted sm:text-sm">
@@ -524,9 +544,16 @@ export default function PrivacyPage() {
           <li>
             <strong className="text-white">YouTube</strong>
             <br />
-            Ruolo: piattaforma di hosting video utilizzata, ove previsto per
+            Ruolo: piattaforma di hosting video utilizzata per i video
+            incorporati (embed) mostrati nella homepage e nell&apos;area membri
+            tramite il dominio youtube-nocookie.com e, ove previsto per
             l&apos;evento, per la pubblicazione del replay degli Eventi Live
-            Premium come video &ldquo;Non in elenco&rdquo;. Il relativo
+            Premium come video &ldquo;Non in elenco&rdquo;. Per i video
+            incorporati il player non viene caricato prima
+            dell&apos;autorizzazione dell&apos;utente (categoria
+            &ldquo;Contenuti esterni&rdquo; oppure autorizzazione esplicita per
+            il singolo video); youtube-nocookie.com riduce ma non elimina il
+            trattamento di dati da parte di YouTube/Google. Il relativo
             collegamento &egrave; mostrato inizialmente nell&apos;area membri
             ai soli possessori di un biglietto valido; poich&eacute; un video
             &ldquo;Non in elenco&rdquo; non &egrave; un video privato, chiunque

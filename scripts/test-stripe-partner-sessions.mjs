@@ -460,6 +460,7 @@ globalThis.__STRIPE_MOCK__ = { prisma, stripe, auth, cookieStore };
 
 // ---------- import moduli REALI ----------
 const { signReferralValue } = await import('@/lib/partner/referral-cookie');
+const { signConsentState } = await import('@/lib/consent/consent-state-cookie');
 const { POST: productPost } = await import('@/app/api/stripe/checkout/route');
 const { POST: eventPost } = await import('@/app/api/stripe/events/checkout/route');
 
@@ -533,6 +534,15 @@ function setReferralCookie(code) {
   const signed = signReferralValue(code, Date.now());
   if (!signed) throw new Error('impossibile firmare il cookie referral');
   cookieJar.set('av-partner-ref', signed);
+  // In produzione il cookie di riferimento esiste solo insieme a un consenso
+  // marketing valido e verificabile lato server: lo stato del consenso viene
+  // impostato insieme al riferimento (stessa origine, stesso timestamp logico).
+  const state = signConsentState(true, Date.now());
+  if (!state) throw new Error('impossibile firmare lo stato del consenso');
+  cookieJar.set('av-consent-state', state);
+}
+function clearMarketingConsentState() {
+  cookieJar.delete('av-consent-state');
 }
 function partnerMeta(partnerId, partnerCode) {
   return {
@@ -735,7 +745,7 @@ console.log('\n=== P. Prodotti: sessioni e attribuzione ===');
   check('P4 sessione con referral scaduta', sessions.get(s1.id).status === 'expired');
 }
 
-// P5 — revoca consenso marketing (cookie rimosso)
+// P5 — revoca consenso marketing: stato consenso rimosso, riferimento residuo ignorato
 {
   reset();
   seedProgramOpen();
@@ -743,10 +753,13 @@ console.log('\n=== P. Prodotti: sessioni e attribuzione ===');
   setReferralCookie('PARTNERA');
   await productPost(productRequest({ slug: 'market-lens' }));
   const s1 = lastCreated().session;
-  cookieJar.clear(); // revoca del consenso marketing: il cookie viene eliminato
+  // Revoca del consenso marketing: lo stato del consenso viene eliminato. Il
+  // cookie di riferimento può restare residuo ma NON deve essere più utilizzato
+  // (verifica server-side, senza affidarsi al solo comportamento client).
+  clearMarketingConsentState();
   const r2 = await productPost(productRequest({ slug: 'market-lens' }));
   const s2 = lastCreated().session;
-  check('P5 revoca consenso -> nessuna attribuzione', r2.status === 200 && s2.metadata.partner_id === undefined);
+  check('P5 revoca consenso -> nessuna attribuzione (referral residuo ignorato)', r2.status === 200 && s2.metadata.partner_id === undefined);
   check('P5 sessione con referral scaduta', sessions.get(s1.id).status === 'expired');
 }
 

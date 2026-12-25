@@ -61,7 +61,7 @@ export default function CookiePage() {
             del proprio browser come indicato al paragrafo 7.
           </li>
           <li>
-            <strong className="text-white">Cookie di preferenze, analitici e marketing</strong>:
+            <strong className="text-white">Cookie di preferenze, analitici, contenuti esterni e marketing</strong>:
             Sono installati o attivati sul dispositivo dell&apos;utente solo
             dopo l&apos;espressione di un consenso libero, specifico,
             informato e revocabile, tramite le opzioni del banner di primo
@@ -169,10 +169,55 @@ export default function CookiePage() {
           Le preferenze cos&igrave; espresse sono memorizzate localmente sul
           dispositivo utente nello storage di primo partito (con la voce
           <span className="mx-1 font-mono text-xs text-white">av-consent</span>)
-          e hanno validit&agrave; di 12 mesi, salvo revoca o modifica anticipata.
-          Le preferenze possono essere modificate in qualsiasi momento dalla
-          voce &quot;Gestisci cookie&quot; presente nel footer del Sito, che
-          riapre il pannello di gestione.
+          e hanno validit&agrave; di 12 mesi dalla scelta, salvo revoca o modifica
+          anticipata. Alla scadenza, in caso di consenso assente o non valido, o
+          in presenza di modifiche sostanziali che introducono nuove
+          finalit&agrave;, il pannello viene nuovamente mostrato e restano attivi
+          i soli cookie necessari; le nuove finalit&agrave; restano disattivate
+          fino a uno specifico consenso. Il consenso non viene mai rinnovato
+          automaticamente per effetto della semplice navigazione, dello
+          scorrimento della pagina o della chiusura del pannello.
+        </p>
+        <p className="mt-3">
+          <strong className="text-white">Chiusura tramite la X.</strong> In
+          assenza di una scelta valida, la chiusura del pannello (tramite la X,
+          il tasto Esc o un click sullo sfondo) equivale al rifiuto di tutte le
+          categorie facoltative: anche questa scelta viene memorizzata e il
+          pannello non viene riproposto a ogni aggiornamento della pagina. Se
+          l&apos;utente riapre volontariamente il pannello dopo aver gi&agrave;
+          espresso preferenze valide, la chiusura non modifica le scelte
+          registrate. La semplice chiusura del pannello, lo scorrimento o la
+          navigazione non valgono in alcun caso come consenso ai cookie
+          facoltativi.
+        </p>
+        <p className="mt-3">
+          <strong className="text-white">Revoca e modifica.</strong> Le
+          preferenze possono essere modificate o revocate in qualsiasi momento
+          dalla voce &quot;Gestisci cookie&quot; presente nel footer del Sito,
+          che riapre il pannello di gestione. Alla revoca di una categoria, i
+          relativi strumenti facoltativi non vengono pi&ugrave; utilizzati e i
+          contenuti esterni attivi (player YouTube) vengono rimossi. Le scelte
+          tra schede del browser sono mantenute coerenti. Per rendere
+          verificabile anche lato server la presenza di un consenso valido
+          &egrave; utilizzato un cookie tecnico di primo partito, minimale e
+          firmato (voce
+          <span className="mx-1 font-mono text-xs text-white">av-consent-state</span>,
+          categoria tecnici necessari), coerente con la versione e la durata del
+          consenso e rimosso alla revoca.
+        </p>
+        <p className="mt-3">
+          <strong className="text-white">Referral automatico del Programma Partner.</strong>{' '}
+          Solo in presenza di un consenso alla categoria marketing, il Sito
+          pu&ograve; persistere un cookie di primo partito firmato (voce
+          <span className="mx-1 font-mono text-xs text-white">av-partner-ref</span>)
+          che memorizza per 30&nbsp;giorni il codice Partner ricevuto tramite il
+          parametro <span className="mx-1 font-mono text-xs text-white">?ref=</span>,
+          per attribuire correttamente una futura adesione o vendita. In assenza,
+          alla scadenza o alla revoca del consenso marketing il referral
+          automatico non viene utilizzato; alla revoca il cookie viene eliminato.
+          Il codice Partner eventualmente inserito volontariamente in fase di
+          checkout &egrave; indipendente dal consenso marketing, ha precedenza sul
+          referral automatico e funziona anche senza di esso.
         </p>
       </section>
 
@@ -203,17 +248,33 @@ export default function CookiePage() {
           </li>
         </ul>
         <p className="mt-2">
-          Il semplice click su un link esterno non installa automaticamente
-          cookie di terze parti tramite questo Sito. Quando tuttavia, tramite
-          link, redirect o autenticazione esterna, l&apos;utente raggiunge un
-          sito o un servizio di terze parti (Calendly, Stripe, pagine di
-          Google, profili social e ogni altro dominio terzo), ogni ulteriore
-          cookie, identificativo di sessione o strumento di tracciamento
-          impostato dal sito di destinazione &egrave; disciplinato
-          esclusivamente dalla cookie policy e dalla privacy policy del
-          fornitore terzo titolare di quel dominio. Si rimanda pertanto alle
-          informative cookie e privacy dei singoli servizi di destinazione
-          per ogni dettaglio sulle rispettive tecnologie di tracciamento.
+          Il semplice click su un link esterno, o la semplice navigazione verso
+          un sito di terze parti, non installa automaticamente cookie di terze
+          parti tramite questo Sito. Quando l&apos;utente, tramite link, redirect
+          o autenticazione esterna, raggiunge un servizio di terze parti
+          (Calendly, Stripe, pagine di Google, profili social e ogni altro
+          dominio terzo), i cookie e gli strumenti di tracciamento impostati dal
+          dominio di destinazione sono disciplinati dalle informative cookie e
+          privacy di quel fornitore, che per tali trattamenti opera come titolare
+          autonomo. Si rimanda pertanto alle rispettive informative per ogni
+          dettaglio sulle tecnologie utilizzate.
+        </p>
+        <p className="mt-3">
+          <strong className="text-white">Contenuti esterni incorporati (YouTube).</strong>{' '}
+          Nella homepage e nell&apos;area membri possono essere presenti video
+          ospitati su YouTube (Google). I player sono incorporati tramite il
+          dominio{' '}
+          <span className="mx-1 font-mono text-xs text-white">youtube-nocookie.com</span>,
+          che riduce ma non elimina il trattamento di dati da parte di
+          YouTube/Google. L&apos;iframe del player non viene caricato prima
+          dell&apos;autorizzazione: fino ad allora non viene inviata alcuna
+          richiesta a YouTube e, per la homepage, viene mostrata esclusivamente
+          un&apos;anteprima locale dell&apos;immagine. La riproduzione pu&ograve;
+          essere consentita tramite la categoria facoltativa &quot;Contenuti
+          esterni&quot; oppure mediante un&apos;autorizzazione esplicita per il
+          singolo video, senza obbligare ad accettare le categorie analitiche o
+          marketing. Alla revoca della categoria, i player attivi vengono rimossi
+          e non vengono caricati nuovi contenuti esterni.
         </p>
       </section>
 

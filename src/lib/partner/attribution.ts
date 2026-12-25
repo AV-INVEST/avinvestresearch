@@ -36,6 +36,8 @@ import {
 } from '@/lib/partner/economics';
 import { PARTNER_REFERRAL_COOKIE_KEY } from '@/lib/partner/program-shared';
 import { verifyReferralValue } from '@/lib/partner/referral-cookie';
+import { AV_CONSENT_COOKIE_KEY } from '@/config/cookieConfig';
+import { verifyConsentState } from '@/lib/consent/consent-state-cookie';
 
 const PARTNER_ATTRIBUTION_LOCK_NAMESPACE = 'partner_attribution';
 
@@ -128,10 +130,18 @@ export async function resolvePartnerReferral(
  * timestamp stabiliti dal server): un cookie manomesso o non firmato è
  * ignorato. Restituisce null senza errori se assente, non valido, scaduto,
  * programma non attivo o partner non idoneo.
+ *
+ * Richiede inoltre la verifica LATO SERVER del consenso marketing: senza uno
+ * stato di consenso valido (assente, scaduto, revocato o versione diversa) il
+ * referral automatico non viene mai utilizzato, anche in presenza di un cookie
+ * di riferimento residuo. Il codice Partner inserito volontariamente in
+ * checkout non passa da qui e resta indipendente dal consenso.
  */
 export async function resolvePartnerReferralFromCookies(): Promise<ResolvedPartnerReferral | null> {
   try {
     const store = await cookies();
+    const consent = verifyConsentState(store.get(AV_CONSENT_COOKIE_KEY)?.value);
+    if (!consent || consent.marketing !== true) return null;
     const raw = store.get(PARTNER_REFERRAL_COOKIE_KEY)?.value;
     if (!raw) return null;
     const verified = verifyReferralValue(raw);
