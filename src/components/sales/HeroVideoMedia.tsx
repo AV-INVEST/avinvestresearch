@@ -115,7 +115,10 @@ function HeroVideoPanel({ videoId, title }: { videoId: string; title: string }) 
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => setPlaying(true)}
+                        onClick={() => {
+                          setConfirming(false);
+                          setPlaying(true);
+                        }}
                         className="btn-primary !py-2 !px-3 text-xs sm:text-sm"
                       >
                         <Play className="h-3.5 w-3.5" />
