@@ -223,15 +223,19 @@ export default function CookieConsent() {
                 <p className="text-xs leading-relaxed text-av-muted">
                   Al primo accesso, chiudendo con la X mantieni solo i cookie necessari.
                 </p>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-av-muted">
-                  <a href="/cookie" className={linkClass}>
-                    Cookie Policy
-                  </a>
-                  <span aria-hidden="true">·</span>
-                  <a href="/privacy" className={linkClass}>
-                    Privacy Policy
-                  </a>
-                  <span className="ml-auto">Puoi modificare le preferenze dal footer.</span>
+                <div className="flex flex-col items-center gap-1 text-xs text-av-muted">
+                  <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+                    <a href="/cookie" className={linkClass}>
+                      Cookie Policy
+                    </a>
+                    <span aria-hidden="true">·</span>
+                    <a href="/privacy" className={linkClass}>
+                      Privacy Policy
+                    </a>
+                  </div>
+                  <p className="text-center">
+                    Puoi modificare le preferenze dal footer.
+                  </p>
                 </div>
                 <div className="mt-1 grid grid-cols-2 gap-2.5">
                   <button

@@ -83,7 +83,11 @@ function HeroVideoPanel({ videoId, title }: { videoId: string; title: string }) 
           </div>
         </div>
 
-        <div className="relative mt-3 aspect-video w-full overflow-hidden rounded-xl border border-av-line bg-av-bg-2">
+        <div
+          className={`relative mt-3 w-full rounded-xl border border-av-line bg-av-bg-2 ${
+            confirming ? '' : 'aspect-video overflow-hidden'
+          }`}
+        >
           {playing ? (
             <iframe
               className="absolute inset-0 h-full w-full"
@@ -95,18 +99,18 @@ function HeroVideoPanel({ videoId, title }: { videoId: string; title: string }) 
               allowFullScreen
             />
           ) : confirming ? (
-            <div className="absolute inset-0 grid place-items-center p-3 sm:p-4">
-              <div className="w-full max-w-md rounded-xl border border-av-line bg-av-surface/90 p-4 text-left backdrop-blur">
+            <div className="p-3 sm:p-4">
+              <div className="w-full rounded-xl border border-av-line bg-av-surface/90 p-3 text-left backdrop-blur sm:p-4">
                 <div className="flex items-start gap-2.5">
                   <Info className="mt-0.5 h-4 w-4 flex-none text-av-green" />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-white">
-                      Contenuto esterno (YouTube)
+                      Video YouTube
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-av-muted sm:text-sm">
-                      Riproducendo, il video viene caricato da YouTube (Google).
-                      L&apos;autorizzazione vale per questa singola riproduzione e
-                      non equivale ad accettare le categorie analitiche o marketing.
+                      Autorizzando la riproduzione, YouTube potrà utilizzare
+                      cookie e trattare alcuni dati. La scelta vale solo per
+                      questo video.
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button

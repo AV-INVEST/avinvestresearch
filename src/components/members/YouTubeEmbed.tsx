@@ -50,9 +50,9 @@ export default function YouTubeEmbed({ youtubeId, lessonTitle, startSec, onTimeU
 
   if (!canShow) {
     return (
-      <div className="aspect-video w-full rounded-2xl border border-av-line bg-av-bg-2/80 overflow-hidden relative isolate">
+      <div className="w-full rounded-2xl border border-av-line bg-av-bg-2/80 overflow-hidden relative isolate">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(0,255,106,0.08),transparent_60%)]" />
-        <div className="relative z-10 h-full w-full grid place-items-center p-5">
+        <div className="relative z-10 w-full grid place-items-center p-5">
           <div className="max-w-xl rounded-2xl border border-av-line bg-av-surface/80 backdrop-blur-xl p-5 sm:p-6">
             <div className="flex items-start gap-3">
               <span className="grid h-10 w-10 flex-none place-items-center rounded-xl border border-av-line bg-av-bg-2/80 text-av-muted">
