@@ -19,7 +19,7 @@ export default function Hero() {
       <NeonBeams />
 
       <div className="container-page relative">
-        <div className="grid items-center gap-10 lg:grid-cols-12">
+        <div className="grid items-center gap-8 sm:gap-10 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <div className="animate-fade-in-up">
               <span className="eyebrow whitespace-nowrap">
@@ -33,7 +33,7 @@ export default function Hero() {
 
             <h1
               id="hero-heading"
-              className="mt-6 heading-xl animate-fade-in-up [animation-delay:120ms]"
+              className="mt-5 heading-xl animate-fade-in-up [animation-delay:120ms] sm:mt-6"
             >
               Non seguire il mercato.
               <br />
@@ -41,30 +41,49 @@ export default function Hero() {
             </h1>
 
             <p
-              className="mt-6 max-w-2xl body-lg animate-fade-in-up [animation-delay:240ms]"
+              className="mt-4 max-w-2xl body-lg animate-fade-in-up [animation-delay:240ms] sm:mt-6"
             >
-              Formazione finanziaria, analisi tecnica e metodo operativo per prendere
-              decisioni più consapevoli. Nessun segnale. Nessuna promessa. Solo
-              competenze.
+              Formazione finanziaria, analisi tecnica e metodo operativo per
+              decisioni più consapevoli. Nessun segnale. Nessuna promessa.
             </p>
 
             <PromotionBanner />
 
-            <div
-              className="mt-8 flex flex-col gap-3 animate-fade-in-up [animation-delay:360ms] sm:flex-row sm:flex-wrap"
-            >
-              <Link
-                href="/#offerta"
-                className="btn-ghost-lg inline-flex items-center justify-center gap-2"
-              >
-                SCOPRI I PRODOTTI
-                <ArrowRight className="h-5 w-5" />
-              </Link>
-              <CallBookingButton
-                variant="lg"
-                className="btn-primary-lg shadow-glow-green inline-flex items-center justify-center gap-2"
-                ariaLabel="Prenota una call orientativa (link esterno, si apre in nuova scheda)"
-              />
+            {/*
+              CTA: su mobile una colonna compatta (primaria verde full-width +
+              azione secondaria discreta); da `sm` il layout desktop preesistente,
+              invariato. Nessun pulsante affiancato su mobile.
+            */}
+            <div className="mt-7 animate-fade-in-up [animation-delay:360ms] sm:mt-8">
+              <div className="flex flex-col gap-3 sm:hidden">
+                <Link
+                  href="/#offerta"
+                  className="btn-primary min-h-[46px] w-full"
+                >
+                  SCOPRI I PRODOTTI
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <CallBookingButton
+                  variant="inline"
+                  className=""
+                  ariaLabel="Prenota una call orientativa (link esterno, si apre in nuova scheda)"
+                />
+              </div>
+
+              <div className="hidden sm:flex sm:flex-row sm:flex-wrap sm:gap-3">
+                <Link
+                  href="/#offerta"
+                  className="btn-ghost-lg inline-flex items-center justify-center gap-2"
+                >
+                  SCOPRI I PRODOTTI
+                  <ArrowRight className="h-5 w-5" />
+                </Link>
+                <CallBookingButton
+                  variant="lg"
+                  className="btn-primary-lg shadow-glow-green inline-flex items-center justify-center gap-2"
+                  ariaLabel="Prenota una call orientativa (link esterno, si apre in nuova scheda)"
+                />
+              </div>
             </div>
 
             <HeroAvailabilityBar />

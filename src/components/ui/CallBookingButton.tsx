@@ -4,7 +4,7 @@ import { Phone } from 'lucide-react';
 import { siteConfig } from '@/config/siteConfig';
 import { useCallsAvailable } from '@/lib/sales/sales-client';
 
-type Variant = 'lg' | 'nav';
+type Variant = 'lg' | 'nav' | 'inline';
 
 interface Props {
   /** Riproduce dimensioni/padding del pulsante attuale (lg sezioni, nav barra). */
@@ -34,6 +34,8 @@ const DISABLED_BASE =
 const DISABLED_SIZE: Record<Variant, string> = {
   lg: 'btn-primary-lg',
   nav: 'btn-primary !py-2.5 !px-3.5 text-sm whitespace-nowrap',
+  // La variante `inline` gestisce da sé il proprio markup (early return).
+  inline: '',
 };
 
 /**
@@ -53,6 +55,36 @@ export default function CallBookingButton({
   // ON solo quando lo stato è noto e disponibile: lo stato sconosciuto (null)
   // resta non cliccabile, senza mostrare temporaneamente un link attivo.
   const enabled = callsAvailable === true;
+
+  // Variante compatta "inline" (usata solo dalla Hero mobile): indicazione
+  // secondaria discreta. Con prenotazioni chiuse non è un pulsante — solo
+  // testo muted con icona telefono — quindi nessun elemento cliccabile.
+  if (variant === 'inline') {
+    if (!enabled) {
+      return (
+        <p
+          aria-label="Prenotazioni call non disponibili"
+          className="inline-flex items-center justify-center gap-2 text-sm text-av-muted"
+        >
+          <Phone className="h-4 w-4 flex-none" aria-hidden="true" />
+          Call al completo
+        </p>
+      );
+    }
+    return (
+      <a
+        href={siteConfig.calendlyUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={ariaLabel}
+        className={`inline-flex items-center justify-center gap-2 text-sm font-medium text-av-muted underline decoration-av-line underline-offset-4 transition-colors hover:text-av-green focus-visible:outline-av-green ${className}`}
+      >
+        <Phone className="h-4 w-4 flex-none" aria-hidden="true" />
+        Prenota la call
+      </a>
+    );
+  }
+
   const label = callsAvailable === false ? LABEL_CLOSED : LABEL_OPEN;
   const labelNode = truncateLabel ? <span className="truncate">{label}</span> : label;
   const icon = <Phone className={`${iconClassName} flex-none`} aria-hidden="true" />;

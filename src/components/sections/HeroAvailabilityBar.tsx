@@ -63,7 +63,7 @@ export default function HeroAvailabilityBar() {
   }
 
   return (
-    <div className="mt-10 animate-fade-in-up [animation-delay:500ms]">
+    <div className="mt-8 animate-fade-in-up [animation-delay:500ms] sm:mt-10">
       <div className="flex items-center gap-2">
         <span className="h-1.5 w-1.5 rounded-full bg-av-green shadow-glow-green-sm" />
         <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-av-muted">

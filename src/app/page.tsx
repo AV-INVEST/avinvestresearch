@@ -55,6 +55,10 @@ export default async function HomePage() {
         <Hero />
         <SectionDivider className="mt-8 sm:mt-12" />
         <Positioning />
+        {/* Ondina verde tra "Perché AV-INVEST" e "Strumenti e formazione":
+            margini negativi che annullano l'altezza del separatore, così non
+            si somma spazio verticale al vuoto già presente tra le sezioni. */}
+        <SectionDivider className="-my-5 sm:-my-6" />
         <OfferOverview />
         <SectionDivider />
         <TradingStarter entitlement={entitlements?.tradingStarter} />
