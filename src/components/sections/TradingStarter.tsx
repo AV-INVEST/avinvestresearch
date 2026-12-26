@@ -1,15 +1,9 @@
 import Link from 'next/link';
-import {
-  BookOpen,
-  ArrowRight,
-  CheckCircle2,
-  Clock,
-  Package,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, Package, Sparkles } from 'lucide-react';
 import { siteConfig } from '@/config/siteConfig';
 import GlassCard from '@/components/ui/GlassCard';
 import TradingStarterCheckoutButton from '@/components/sections/TradingStarterCheckoutButton';
+import TradingStarterPreview from '@/components/sections/TradingStarterPreview';
 import { DEFAULT_ENTITLEMENT_STATE, type TradingStarterEntitlement } from '@/lib/entitlements';
 
 export default function TradingStarter({
@@ -116,61 +110,7 @@ export default function TradingStarter({
                   'radial-gradient(700px 300px at 100% 0%, rgba(0,255,106,0.06), transparent 60%)',
               }}
             >
-              <div className="relative p-5 sm:p-6">
-                <div className="relative overflow-hidden rounded-2xl border border-av-line bg-av-bg-2/60 sm:aspect-[4/3]">
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 opacity-30"
-                    style={{
-                      backgroundImage:
-                        'repeating-linear-gradient(0deg, rgba(0,255,106,0.10) 0px, transparent 1px, transparent 20px), repeating-linear-gradient(90deg, rgba(0,255,106,0.06) 0px, transparent 1px, transparent 20px)',
-                    }}
-                  />
-                  <div className="relative flex flex-col justify-between p-4 sm:absolute sm:inset-0 sm:p-6">
-                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <div className="grid h-10 w-10 flex-none place-items-center rounded-xl border border-av-green-deep/50 bg-av-green/10 text-av-green shadow-glow-green-sm">
-                          <BookOpen className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-display text-sm sm:text-base font-semibold text-white leading-tight">
-                            {ts.title}
-                          </p>
-                          <p className="mt-1 text-[11px] uppercase tracking-widest text-av-muted leading-tight">
-                            Guida PDF · Principianti
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="grid gap-2.5 mt-4 sm:mt-5">
-                      <div className="flex items-center gap-3 rounded-xl border border-av-line bg-av-bg-2/50 px-3.5 py-2.5">
-                        <CheckCircle2 className="h-4 w-4 flex-none text-av-green" />
-                        <p className="text-xs sm:text-sm text-white/90">Basi di grafici e price action</p>
-                      </div>
-                      <div className="flex items-center gap-3 rounded-xl border border-av-line bg-av-bg-2/50 px-3.5 py-2.5">
-                        <CheckCircle2 className="h-4 w-4 flex-none text-av-green" />
-                        <p className="text-xs sm:text-sm text-white/90">Riconoscere trend e livelli chiave</p>
-                      </div>
-                      <div className="flex items-center gap-3 rounded-xl border border-av-line bg-av-bg-2/50 px-3.5 py-2.5">
-                        <CheckCircle2 className="h-4 w-4 flex-none text-av-green" />
-                        <p className="text-xs sm:text-sm text-white/90">Gestione del rischio e mindset</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="relative mt-5 flex flex-wrap items-center gap-2 border-t border-av-line pt-5">
-                  <span className="text-xs font-medium text-av-muted sm:text-sm">
-                    Contenuto:
-                  </span>
-                  <span className="chip border border-av-green-deep/40 bg-av-green/10 text-av-green">
-                    <BookOpen className="h-3 w-3" />
-                    1 Guida PDF
-                  </span>
-                  <span className="chip">Licenza personale</span>
-                  <span className="chip">Accesso illimitato</span>
-                </div>
-              </div>
+              <TradingStarterPreview />
             </GlassCard>
           </div>
         </div>

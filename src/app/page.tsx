@@ -73,9 +73,9 @@ export default async function HomePage() {
         <OltreIlGrafico entitlement={entitlements?.oltreIlGrafico} />
         <SectionDivider tone="gold" />
         <Method />
-        {/* Ondine verdi negli spazi già disponibili: margini negativi che
-            annullano l'altezza del separatore senza aggiungere spazio verticale. */}
-        <SectionDivider className="-my-5 sm:-my-6" />
+        {/* Ondine verdi attorno al grafico animato: margini rimossi per
+            garantire uno spazio visivo equilibrato con la card. */}
+        <SectionDivider />
         <section
           aria-label="Candlestick showcase: scenari educativi"
           className="relative py-4 sm:py-0 sm:mt-4 scroll-mt-28"
@@ -84,7 +84,7 @@ export default async function HomePage() {
             <CandlestickShowcase />
           </div>
         </section>
-        <SectionDivider className="-my-5 sm:-my-6" />
+        <SectionDivider />
         <PerformanceSection />
         <SectionDivider tone="gold" />
         <ResearchClub />
