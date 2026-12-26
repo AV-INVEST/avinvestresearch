@@ -1,28 +1,39 @@
 import Link from 'next/link';
-import { ArrowRight, BookOpen, CirclePlay, Eye, GraduationCap } from 'lucide-react';
-import { siteConfig } from '@/config/siteConfig';
+import { ArrowRight, BookOpen, CandlestickChart, CirclePlay, GraduationCap } from 'lucide-react';
 
 const shortcuts = [
   {
     href: '/#trading-starter',
     icon: BookOpen,
-    title: siteConfig.tradingStarter.title,
-    meta: 'Guida PDF · entry-level',
-    accent: 'text-av-green border-av-green-deep/40 bg-av-green/10',
+    need: 'Impara le basi',
+    type: 'Guida PDF per iniziare',
+    name: 'AV Trading Starter',
+    iconClass: 'text-av-green border-av-green-deep/40 bg-av-green/10',
+    nameClass: 'text-av-green',
+    cardClass:
+      'border-av-line bg-av-surface/50 hover:border-av-green-deep/50 hover:bg-av-surface/80',
   },
   {
     href: '/#market-lens',
-    icon: Eye,
-    title: siteConfig.marketLens.title,
-    meta: 'Indicatore one-time',
-    accent: 'text-av-green border-av-green-deep/40 bg-av-green/10',
+    icon: CandlestickChart,
+    need: 'Analizza meglio i grafici',
+    type: 'Indicatore per TradingView',
+    name: 'AV Market Lens',
+    iconClass: 'text-av-green border-av-green-deep/40 bg-av-green/10',
+    nameClass: 'text-av-green',
+    cardClass:
+      'border-av-line bg-av-surface/50 hover:border-av-green-deep/50 hover:bg-av-surface/80',
   },
   {
     href: '/#percorsi',
     icon: GraduationCap,
-    title: 'AV Complete Academy',
-    meta: 'Foundations + Trading Lab',
-    accent: 'text-[#EBD9A8] border-[#C9A961]/45 bg-[#C9A961]/10',
+    need: "Formati da zero all'avanzato",
+    type: 'Percorso completo di videocorsi',
+    name: 'AV Complete Academy',
+    iconClass: 'text-[#EBD9A8] border-[#C9A961]/45 bg-[#C9A961]/10',
+    nameClass: 'text-[#EBD9A8]',
+    cardClass:
+      'border-[#C9A961]/35 bg-[#C9A961]/[0.04] hover:border-[#C9A961]/55 hover:bg-[#C9A961]/[0.08]',
   },
 ];
 
@@ -44,13 +55,10 @@ export default function OfferOverview() {
             Strumenti e formazione
           </span>
           <h2 id="offerta-heading" className="mt-5 heading-lg">
-            Scegli da dove iniziare.{' '}
-            <span className="text-av-green">Strumenti adatti al tuo livello.</span>
+            Da dove vuoi <span className="text-av-green">iniziare</span>?
           </h2>
           <p className="mt-4 sm:mt-5 body-lg max-w-2xl mx-auto">
-            Tre punti di partenza: la guida entry-level, l&apos;indicatore operativo
-            e AV Academy, il percorso formativo completo. Nessun carrello, checkout
-            diretto.
+            Scegli ciò che ti serve per il tuo prossimo passo.
           </p>
         </div>
 
@@ -65,22 +73,27 @@ export default function OfferOverview() {
                 key={item.href}
                 href={item.href}
                 prefetch={false}
-                className="group flex items-center gap-3 rounded-2xl border border-av-line bg-av-surface/50 px-4 py-3.5 transition-colors hover:border-av-green-deep/50 hover:bg-av-surface/80"
+                className={`group flex items-center gap-3 rounded-2xl border px-4 py-3.5 transition-colors sm:h-full sm:flex-col sm:items-start sm:gap-4 sm:px-5 sm:py-6 ${item.cardClass}`}
               >
                 <span
-                  className={`grid h-10 w-10 flex-none place-items-center rounded-xl border ${item.accent}`}
+                  className={`grid h-10 w-10 flex-none place-items-center rounded-xl border sm:h-11 sm:w-11 ${item.iconClass}`}
                 >
                   <Icon className="h-5 w-5" />
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold leading-snug text-white">
-                    {item.title}
+                <span className="min-w-0 flex-1 sm:w-full">
+                  <span className="block text-sm font-semibold leading-snug text-white sm:text-base">
+                    {item.need}
                   </span>
-                  <span className="mt-0.5 block text-[11px] uppercase tracking-wider text-av-muted">
-                    {item.meta}
+                  <span className="mt-0.5 block text-xs leading-snug text-av-muted">
+                    {item.type}
+                  </span>
+                  <span
+                    className={`mt-1.5 block text-[11px] font-medium uppercase tracking-wider sm:mt-2 ${item.nameClass}`}
+                  >
+                    {item.name}
                   </span>
                 </span>
-                <ArrowRight className="h-3.5 w-3.5 flex-none text-av-muted transition-transform group-hover:translate-x-0.5 group-hover:text-av-green" />
+                <ArrowRight className="h-4 w-4 flex-none text-av-muted transition-transform group-hover:translate-x-0.5 group-hover:text-av-green sm:hidden" />
               </Link>
             );
           })}
