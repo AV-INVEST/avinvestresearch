@@ -26,24 +26,8 @@ export default function TradingStarter({
         className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,rgba(0,255,106,0.06),transparent_60%)]"
       />
       <div className="container-page">
-        <div className="flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:items-center lg:gap-x-10 lg:gap-y-0">
-          <div className="lg:col-span-7 lg:col-start-1 lg:row-start-1">
-            <span className="eyebrow">
-              <Sparkles className="h-3.5 w-3.5" />
-              ENTRY-LEVEL · GUIDA ONE-TIME
-            </span>
-            <h2 id="trading-starter-heading" className="mt-4 heading-md">
-              {ts.title}
-            </h2>
-            <p className="mt-3 text-base sm:text-lg text-av-muted font-medium leading-snug">
-              {ts.tagline}
-            </p>
-            <p className="mt-3 text-sm text-av-muted/95 sm:text-base leading-relaxed max-w-xl">
-              Una guida PDF per imparare a leggere i grafici, riconoscere i trend e comprendere la gestione del rischio.
-            </p>
-          </div>
-
-          <div className="lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1">
+        <div className="flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:items-center lg:gap-x-10">
+          <div className="order-2 lg:order-none lg:col-span-5 lg:col-start-8">
             <GlassCard
               className="relative overflow-hidden border border-white/5"
               style={{
@@ -55,8 +39,25 @@ export default function TradingStarter({
             </GlassCard>
           </div>
 
-          <div className="lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:mt-6">
-            <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+          <div className="contents lg:col-span-7 lg:col-start-1 lg:flex lg:flex-col">
+            <div className="order-1">
+              <span className="eyebrow">
+                <Sparkles className="h-3.5 w-3.5" />
+                ENTRY-LEVEL · GUIDA ONE-TIME
+              </span>
+              <h2 id="trading-starter-heading" className="mt-4 heading-md">
+                {ts.title}
+              </h2>
+              <p className="mt-3 text-base sm:text-lg text-av-muted font-medium leading-snug">
+                {ts.tagline}
+              </p>
+              <p className="mt-3 text-sm text-av-muted/95 sm:text-base leading-relaxed max-w-xl">
+                Una guida PDF per imparare a leggere i grafici, riconoscere i trend e comprendere la gestione del rischio.
+              </p>
+            </div>
+
+            <div className="order-3 lg:mt-6">
+              <div className="flex flex-wrap items-center gap-4 sm:gap-6">
               <div className="flex items-baseline gap-2">
                 <span className="font-display text-4xl sm:text-5xl font-semibold text-av-green">
                   9,90
@@ -113,6 +114,7 @@ export default function TradingStarter({
                   <TradingStarterCheckoutButton />
                 </div>
               )}
+            </div>
             </div>
           </div>
         </div>
