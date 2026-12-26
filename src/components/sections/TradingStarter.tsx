@@ -27,7 +27,7 @@ export default function TradingStarter({
       />
       <div className="container-page">
         <div className="flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:items-center lg:gap-x-10">
-          <div className="order-2 lg:order-none lg:col-span-5 lg:col-start-8">
+          <div className="order-2 lg:order-none lg:col-span-5 lg:col-start-8 lg:row-start-1">
             <GlassCard
               className="relative overflow-hidden border border-white/5"
               style={{
@@ -39,7 +39,7 @@ export default function TradingStarter({
             </GlassCard>
           </div>
 
-          <div className="contents lg:col-span-7 lg:col-start-1 lg:flex lg:flex-col">
+          <div className="contents lg:col-span-7 lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col">
             <div className="order-1">
               <span className="eyebrow">
                 <Sparkles className="h-3.5 w-3.5" />
