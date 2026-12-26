@@ -33,17 +33,15 @@ export default function TradingStarterPreview() {
   return (
     <div className="relative p-5 sm:p-6">
       {/* Header compatto */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <span className="eyebrow">Anteprima della guida</span>
-          <p className="mt-3 font-display text-lg font-semibold leading-tight text-white sm:text-xl">
-            Impara a leggere le candele.
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <span className="eyebrow flex-none">Anteprima</span>
         <span className="chip flex-none border-av-green-deep/40 bg-av-green/10 text-av-green">
           20 pagine
         </span>
       </div>
+      <p className="mt-3 font-display text-lg font-semibold leading-tight text-white sm:text-xl">
+        Impara a leggere le candele.
+      </p>
 
       {/* Switch interattivo */}
       <div
@@ -199,10 +197,10 @@ export default function TradingStarterPreview() {
 
           <div className="text-center">
             <p className="text-xs font-medium text-white/90 sm:text-sm">
-              &ldquo;Ogni candela racconta come si è mosso il prezzo.&rdquo;
+              Ogni candela racconta il prezzo.
             </p>
-            <p className="mt-1 text-[10px] uppercase tracking-[0.16em] text-av-muted/80">
-              Anteprima didattica illustrativa · non è una pagina del PDF
+            <p className="mt-1 text-[11px] text-av-muted/80">
+              Esempio non tratto dal PDF.
             </p>
           </div>
         </div>
@@ -255,7 +253,7 @@ export default function TradingStarterPreview() {
       </div>
 
       {/* Info essenziali, senza duplicazioni */}
-      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-av-line pt-5">
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-2 border-t border-av-line pt-5">
         <span className="chip">Licenza personale</span>
         <span className="chip">Accesso illimitato</span>
       </div>
